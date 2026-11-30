@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Pio Construction — 3D Skyscraper Builder</title>
 <style>
   :root{
@@ -18,7 +18,7 @@
   *{ box-sizing:border-box; margin:0; padding:0; }
   html,body{ height:100%; overflow:hidden; background:#0b0e14; color:var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; }
-  canvas{ display:block; }
+  canvas{ display:block; touch-action:none; }
   .panel{ background:var(--panel); border:1px solid var(--line); border-radius:14px;
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow:0 8px 30px rgba(0,0,0,0.35); }
 
@@ -97,6 +97,20 @@
 
   #hint{ position:fixed; bottom:14px; left:14px; padding:8px 12px; font-size:11.5px; color:var(--dim); z-index:10; }
   #hint b{ color:var(--text); }
+  #actions{ position:fixed; right:14px; bottom:100px; display:none; flex-direction:column; gap:8px; z-index:10; }
+  #actions button{ width:52px; height:52px; font-size:22px; border-radius:12px; border:1px solid var(--line);
+    background:var(--panel); color:var(--text); cursor:pointer; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  #actions button:active{ background:rgba(255,200,87,0.25); }
+  @media (pointer: coarse){ #actions{ display:flex; } #hint{ display:none; } }
+  @media (max-width: 720px){
+    #hint{ display:none; }
+    .toolBtn{ min-width:62px; padding:10px 6px 6px; }
+    .toolBtn .tname{ font-size:10px; }
+    .toolBtn .tcost{ font-size:9px; }
+    #toolbar{ max-width:calc(100vw - 16px); overflow-x:auto; }
+    #rightPanel{ width:190px; padding:10px; }
+    #hud{ min-width:160px; padding:10px 12px; }
+  }
   .hidden{ display:none !important; }
 </style>
 </head>
@@ -130,6 +144,11 @@
 
 <div id="toasts"></div>
 
+<div id="actions">
+  <button id="btnRotate" title="Rotate piece">↻</button>
+  <button id="btnUndo" title="Undo">↶</button>
+</div>
+
 <div id="hint" class="panel"><b>Left-drag</b> orbit · <b>Wheel</b> zoom · <b>Middle/Shift-drag</b> pan · <b>H</b> help</div>
 
 <div id="help">
@@ -145,6 +164,7 @@
       <tr><td>Left-drag / Middle-drag</td><td>Orbit / pan camera</td></tr>
       <tr><td>Wheel</td><td>Zoom</td></tr>
       <tr><td>H</td><td>Toggle this help</td></tr>
+      <tr><td>Touch</td><td>Tap to place · 1 finger orbit · pinch zoom · 2-finger pan</td></tr>
     </table>
     <button id="startBtn">Start Building</button>
   </div>
@@ -214,7 +234,9 @@ const geoCache = new Map();
 let audioCtx = null;
 let rumbleCooldown = 0;
 
-const mouse = { x: 0, y: 0, nx: 0, ny: 0, down: false, button: 0, moved: 0, orbiting: false, panning: false, lastX: 0, lastY: 0 };
+const mouse = { x: 0, y: 0, nx: 0, ny: 0 };
+const pointers = new Map();
+let pinch = null;
 const cam = { theta: 0.75, phi: 1.02, radius: 58, target: new THREE.Vector3(0, 10, 0),
               tTheta: 0.75, tPhi: 1.02, tRadius: 58, shake: 0 };
 
@@ -496,6 +518,7 @@ function undoAction() {
 let currentGhost = null;
 
 function updateGhost() {
+  if (pointers.size >= 2) { ghost.visible = false; return; }
   raycaster.setFromCamera({ x: mouse.nx, y: mouse.ny }, camera);
   if (state.demolish) {
     ghost.visible = false;
@@ -533,6 +556,15 @@ function updateGhost() {
   ghost.visible = true;
 }
 
+function panBy(dx, dy) {
+  const scale = cam.radius * 0.0016;
+  const right = new THREE.Vector3().subVectors(camera.position, cam.target).cross(camera.up).normalize();
+  const fwd = new THREE.Vector3().subVectors(cam.target, camera.position).setY(0).normalize();
+  cam.target.addScaledVector(right, -dx * scale).addScaledVector(fwd, -dy * scale);
+  cam.target.x = THREE.MathUtils.clamp(cam.target.x, -PLOT_HALF, PLOT_HALF);
+  cam.target.z = THREE.MathUtils.clamp(cam.target.z, -PLOT_HALF, PLOT_HALF);
+}
+
 function setHovered(p) {
   if (hoveredPiece === p) return;
   if (hoveredPiece && state.pieces.includes(hoveredPiece)) {
@@ -547,46 +579,54 @@ function bindInput() {
   el.addEventListener('contextmenu', e => e.preventDefault());
   el.addEventListener('pointerdown', e => {
     initAudio();
-    mouse.down = true;
-    mouse.button = e.button;
-    mouse.moved = 0;
-    mouse.lastX = e.clientX; mouse.lastY = e.clientY;
-    mouse.orbiting = false; mouse.panning = false;
-    if (e.button === 1 || (e.button === 0 && e.shiftKey)) mouse.panning = true;
     el.setPointerCapture(e.pointerId);
-  });
-  el.addEventListener('pointermove', e => {
-    mouse.x = e.clientX; mouse.y = e.clientY;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0,
+      button: e.button,
+      pan: e.button === 1 || (e.button === 0 && e.shiftKey) });
     mouse.nx = (e.clientX / innerWidth) * 2 - 1;
     mouse.ny = -(e.clientY / innerHeight) * 2 + 1;
-    if (!mouse.down) return;
-    const dx = e.clientX - mouse.lastX, dy = e.clientY - mouse.lastY;
-    mouse.moved += Math.abs(dx) + Math.abs(dy);
-    mouse.lastX = e.clientX; mouse.lastY = e.clientY;
-    if (mouse.panning) {
-      const scale = cam.radius * 0.0016;
-      const right = new THREE.Vector3().subVectors(camera.position, cam.target).cross(camera.up).normalize();
-      const fwd = new THREE.Vector3().subVectors(cam.target, camera.position).setY(0).normalize();
-      cam.target.addScaledVector(right, -dx * scale).addScaledVector(fwd, -dy * scale);
-      cam.target.x = THREE.MathUtils.clamp(cam.target.x, -PLOT_HALF, PLOT_HALF);
-      cam.target.z = THREE.MathUtils.clamp(cam.target.z, -PLOT_HALF, PLOT_HALF);
-    } else if (mouse.button === 0 || mouse.button === 2) {
-      if (mouse.moved > 6) mouse.orbiting = true;
-      if (mouse.orbiting) {
-        cam.tTheta -= dx * 0.006;
-        cam.tPhi = THREE.MathUtils.clamp(cam.tPhi - dy * 0.005, 0.15, 1.48);
-      }
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = { dist: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)),
+        midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2, radius: cam.tRadius };
     }
   });
-  el.addEventListener('pointerup', e => {
-    if (!mouse.down) return;
-    mouse.down = false;
-    if (mouse.panning || mouse.orbiting) return;
-    if (e.button === 0) {
+  el.addEventListener('pointermove', e => {
+    mouse.nx = (e.clientX / innerWidth) * 2 - 1;
+    mouse.ny = -(e.clientY / innerHeight) * 2 + 1;
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.moved += Math.abs(dx) + Math.abs(dy);
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size >= 2 && pinch) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y));
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+      cam.tRadius = THREE.MathUtils.clamp(pinch.radius * pinch.dist / dist, 8, 240);
+      panBy(midX - pinch.midX, midY - pinch.midY);
+      pinch.midX = midX; pinch.midY = midY;
+      return;
+    }
+    if (p.pan) { p.moved = 999; panBy(dx, dy); return; }
+    if (p.moved > 6 && (p.button === 0 || p.button === 2)) {
+      cam.tTheta -= dx * 0.006;
+      cam.tPhi = THREE.MathUtils.clamp(cam.tPhi - dy * 0.005, 0.15, 1.48);
+    }
+  });
+  const endPointer = e => {
+    const p = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (!p || e.type !== 'pointerup') return;
+    if (p.moved < 8 && !p.pan && p.button === 0) {
+      updateGhost();
       if (state.demolish) demolishAction(hoveredPiece);
       else placeAction();
     }
-  });
+  };
+  el.addEventListener('pointerup', endPointer);
+  el.addEventListener('pointercancel', endPointer);
   el.addEventListener('wheel', e => {
     e.preventDefault();
     cam.tRadius = THREE.MathUtils.clamp(cam.tRadius * (1 + Math.sign(e.deltaY) * 0.12), 8, 240);
@@ -611,6 +651,8 @@ function bindInput() {
     renderer.setSize(innerWidth, innerHeight);
   });
 
+  document.getElementById('btnRotate').addEventListener('click', () => { state.rot = (state.rot + 1) % 4; sfxTick(); });
+  document.getElementById('btnUndo').addEventListener('click', undoAction);
   document.getElementById('startBtn').addEventListener('click', () => {
     document.getElementById('help').classList.add('hidden');
     initAudio();
@@ -818,8 +860,10 @@ function loadSave() {
 }
 
 function initAudio() {
-  if (audioCtx) return;
-  try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 
 function tone(freq, dur, type = 'triangle', gain = 0.12, slide = 0) {
@@ -905,7 +949,7 @@ function animate() {
   );
   camera.lookAt(cam.target);
 
-  if (!mouse.down || !mouse.orbiting) updateGhost();
+  if (pointers.size < 2) updateGhost();
 
   renderer.render(scene, camera);
 }
