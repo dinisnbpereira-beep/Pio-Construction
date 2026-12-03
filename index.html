@@ -1007,12 +1007,12 @@ function startScenario(key) {
   state.windstormSurvived = false;
   state.won = false;
   state.waveCount = 0;
-  state.waveTimer = 30;
+  state.waveTimer = 90;
   state.waveActive = false;
   waveMesh.visible = false;
-  state.quakeTimer = 40;
+  state.quakeTimer = 90;
   state.gustsSurvived = 0;
-  state.windCooldown = 12;
+  state.windCooldown = 90;
   state.cliffX = s.cliffX ?? null;
   for (const p of [...state.pieces]) removePiece(p);
   state.undoStack = [];
@@ -1136,12 +1136,12 @@ function updateGusts(dt, surviveHeight, supLimit, onSurvive) {
     setWindBadge('🌬️ WINDSTORM — hold on!', true);
     if (state.gustTimer <= 0) {
       state.gustActive = false;
-      state.windCooldown = state.mode === 'objective' ? 24 + Math.random() * 16 : 16 + Math.random() * 8;
+      state.windCooldown = state.mode === 'objective' ? 24 + Math.random() * 16 : 90;
       if (state.height >= surviveHeight) { onSurvive(); updateHUD(); checkWin(); }
     }
   } else {
     state.windCooldown -= dt;
-    setWindBadge(`Next storm in ${Math.ceil(state.windCooldown)}s`, false);
+    setWindBadge(`Next storm in ${fmtTime(state.windCooldown)}`, false);
     if (state.windCooldown <= 0) {
       state.gustActive = true;
       state.gustTimer = 3.2;
@@ -1174,14 +1174,14 @@ function updateTsunami(dt) {
       state.waveActive = false;
       waveMesh.visible = false;
       state.waveCount++;
-      state.waveTimer = 32;
+      state.waveTimer = 90;
       toast(`🌊 Tsunami ${state.waveCount} of 3 survived!`, 'good');
       updateHUD();
       checkWin();
     }
   } else {
     state.waveTimer -= dt;
-    setWindBadge(`🌊 Tsunami in ${Math.ceil(state.waveTimer)}s`, false);
+    setWindBadge(`🌊 Tsunami in ${fmtTime(state.waveTimer)}`, false);
     if (state.waveTimer <= 0) {
       state.waveActive = true;
       state.waveX = -110;
@@ -1197,10 +1197,10 @@ function updateTsunami(dt) {
 function updateQuakes(dt) {
   state.quakeTimer -= dt;
   if (state.quakeTimer > 0) {
-    setWindBadge(`Next tremor in ${Math.ceil(state.quakeTimer)}s`, false);
+    setWindBadge(`Next tremor in ${fmtTime(state.quakeTimer)}`, false);
     return;
   }
-  state.quakeTimer = 40 + Math.random() * 15;
+  state.quakeTimer = 90;
   cam.shake = Math.max(cam.shake, 0.35);
   sfxRumble();
   let lost = 0;
@@ -1210,6 +1210,11 @@ function updateQuakes(dt) {
   if (lost) { toast('Earth tremor! Weakly supported sections shook loose.', 'bad'); revalidate(); }
   updateHUD();
   checkWin();
+}
+
+function fmtTime(sec) {
+  sec = Math.max(0, Math.ceil(sec));
+  return sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec}s`;
 }
 
 function setWindBadge(text, gust) {
@@ -1298,9 +1303,9 @@ function applySaveData(data) {
     state.cliffX = s.cliffX ?? null;
     state.waveActive = false;
     waveMesh.visible = false;
-    state.waveTimer = 30;
-    state.quakeTimer = 40;
-    state.windCooldown = 12;
+    state.waveTimer = 90;
+    state.quakeTimer = 90;
+    state.windCooldown = 90;
     applyScenery(data.scenario);
   } else {
     state.scenario = null;
