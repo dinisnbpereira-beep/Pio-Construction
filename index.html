@@ -33,6 +33,11 @@
   #hud, #rightPanel, #toolbar, #hint{ transition:opacity .25s; }
   body.dragging #hud, body.dragging #rightPanel, body.dragging #toolbar, body.dragging #hint{
     opacity:0; pointer-events:none; }
+  body.hidebar #toolbar{ opacity:0; pointer-events:none; }
+  #barToggle{ position:fixed; right:14px; bottom:14px; z-index:10; width:44px; height:44px; font-size:18px;
+    border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--text); cursor:pointer;
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  #barToggle:hover{ background:rgba(255,200,87,0.2); }
   #colorRow{ display:flex; align-items:center; gap:8px; margin-top:10px; font-size:12.5px; }
   #colorRow span{ color:var(--dim); }
   #colorPick{ width:34px; height:24px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; }
@@ -172,6 +177,8 @@
   <button id="btnUndo" title="Undo">↶</button>
 </div>
 
+<button id="barToggle" title="Show/hide the piece bar (T)">🧱</button>
+
 <div id="hint" class="panel"><b>Left-drag</b> orbit · <b>Wheel</b> zoom · <b>Middle/Shift-drag</b> pan · <b>H</b> help</div>
 
 <div id="help">
@@ -190,6 +197,7 @@
       <tr><td>Left-drag / Middle-drag</td><td>Orbit / pan camera</td></tr>
       <tr><td>Wheel</td><td>Zoom</td></tr>
       <tr><td>H</td><td>Toggle this help</td></tr>
+      <tr><td>T / 🧱 button</td><td>Show or hide the piece bar</td></tr>
       <tr><td>Touch</td><td>Tap to place · 1 finger orbit · pinch zoom · 2-finger pan</td></tr>
     </table>
     <button id="startBtn">Start Building</button>
@@ -719,6 +727,7 @@ function bindInput() {
     else if (k === 'x' || k === 'd') toggleDemolish();
     else if (k === 'u' || (k === 'z' && e.ctrlKey)) { e.preventDefault(); undoAction(); }
     else if (k === 'h') document.getElementById('help').classList.toggle('hidden');
+    else if (k === 't') toggleBar();
     else if (k === '[') changeSize(-1);
     else if (k === ']') changeSize(1);
     else if (k === 'escape') { if (state.demolish) toggleDemolish(); }
@@ -731,6 +740,7 @@ function bindInput() {
     renderer.setSize(innerWidth, innerHeight);
   });
 
+  document.getElementById('barToggle').addEventListener('click', toggleBar);
   document.getElementById('sizeDown').addEventListener('click', () => changeSize(-1));
   document.getElementById('sizeUp').addEventListener('click', () => changeSize(1));
   document.getElementById('colorPick').addEventListener('input', e => { state.color = e.target.value; });
@@ -750,6 +760,11 @@ function bindInput() {
   document.getElementById('keepBtn').addEventListener('click', () =>
     document.getElementById('win').style.display = 'none');
   document.getElementById('newBtn').addEventListener('click', () => newTower());
+}
+
+function toggleBar() {
+  document.body.classList.toggle('hidebar');
+  sfxTick();
 }
 
 const SIZE_STEPS = [0.5, 1, 1.5, 2, 2.5, 3];
