@@ -374,6 +374,8 @@ let ghost, ghostOK, ghostBAD, hoveredPiece = null;
 const clouds = [];
 const geoCache = new Map();
 let audioCtx = null;
+let scenery = null;
+let _trussWireMat = null;
 let rumbleCooldown = 0;
 
 const mouse = { x: 0, y: 0, nx: 0, ny: 0 };
@@ -546,7 +548,6 @@ function addPiece(typeId, cx, cz, bottomY, rot, { silent = false, color = null, 
   return p;
 }
 
-let _trussWireMat = null;
 function trussWireMat() {
   if (!_trussWireMat) _trussWireMat = new THREE.LineBasicMaterial({ color: 0x54402a, transparent: true, opacity: 0.65 });
   return _trussWireMat;
@@ -1350,8 +1351,6 @@ function renderProjects() {
     box.appendChild(row);
   }
 }
-
-let scenery = null;
 
 function setSky(bg, fog) {
   scene.background = new THREE.Color(bg);
