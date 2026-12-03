@@ -17,6 +17,10 @@ Open `index.html` in any modern browser (needs internet once, for the Three.js C
 - **Stability meter** — aspect ratio + overhang analysis, live as you build
 - **Free Build mode** — unlimited budget, calm skies
 - **Objective mode** — $1,500 budget, reach 50 m, survive windstorms that tear off weakly supported sections
+- **Location scenarios**:
+  - 🌊 **Tokyo Waterfront, Japan** — tsunamis wash away solid pieces below the wave; build on open piers (columns, beams, trusses, masts) and reach 45 m across 3 waves
+  - 🏜️ **Weak Soil, Jeddah** — slender pieces sink under their own weight on soft ground; spread loads with slabs and foundations, survive tremors, reach 40 m
+  - 🏙️ **Tight City Plot** — a 16×16 m lot with constant windstorms; reach 50 m and ride out 2 storms
 - **Orbit camera**, ghost preview with valid/invalid highlighting, rotate, undo, demolish with 50% refund
 - **Autosave** to localStorage, sound effects, day-lit scene with drifting clouds
 
