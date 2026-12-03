@@ -33,3 +33,4 @@ Open `index.html` in any modern browser (needs internet once, for the Three.js C
 | Left-drag / Middle-drag | Orbit / pan |
 | Wheel | Zoom |
 | H | Help |
+| T / 🧱 button | Show/hide piece bar |
