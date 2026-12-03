@@ -30,6 +30,12 @@
   #stabilityLabel{ font-size:11px; color:var(--dim); display:flex; justify-content:space-between; }
   #stabilityBar{ height:8px; border-radius:6px; background:rgba(255,255,255,0.08); margin-top:4px; overflow:hidden; }
   #stabilityFill{ height:100%; width:100%; border-radius:6px; background:var(--good); transition: width .25s, background .25s; }
+  #colorRow{ display:flex; align-items:center; gap:8px; margin-top:10px; font-size:12.5px; }
+  #colorRow span{ color:var(--dim); }
+  #colorPick{ width:34px; height:24px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; }
+  #colorReset{ width:26px; height:24px; border:1px solid var(--line); border-radius:6px; background:rgba(255,255,255,0.05);
+    color:var(--dim); cursor:pointer; font-size:13px; }
+  #colorReset:hover{ color:var(--text); }
 
   #rightPanel{ position:fixed; top:14px; right:14px; width:250px; padding:12px 14px; z-index:10; }
   .modeRow{ display:flex; gap:8px; margin-bottom:10px; }
@@ -48,7 +54,8 @@
   @keyframes pulse{ from{ opacity:0.75 } to{ opacity:1 } }
 
   #toolbar{ position:fixed; left:50%; bottom:14px; transform:translateX(-50%); z-index:10;
-    display:flex; gap:8px; padding:10px; align-items:stretch; }
+    display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:10px; align-items:stretch;
+    max-width:calc(100vw - 16px); }
   #toolbar::before{ content:""; position:absolute; top:0; left:12px; right:12px; height:4px; border-radius:4px;
     background:repeating-linear-gradient(45deg, var(--accent) 0 10px, #1a1a1a 10px 20px); }
   .toolBtn{ position:relative; min-width:86px; padding:12px 10px 8px; border-radius:10px; border:1px solid var(--line);
@@ -107,7 +114,8 @@
     .toolBtn{ min-width:62px; padding:10px 6px 6px; }
     .toolBtn .tname{ font-size:10px; }
     .toolBtn .tcost{ font-size:9px; }
-    #toolbar{ max-width:calc(100vw - 16px); overflow-x:auto; }
+    #toolbar{ max-width:calc(100vw - 16px); max-height:42vh; overflow-y:auto; }
+    .toolBtn{ min-width:54px; }
     #rightPanel{ width:190px; padding:10px; }
     #hud{ min-width:160px; padding:10px 12px; }
   }
@@ -123,6 +131,11 @@
   <div id="stabilityWrap">
     <div id="stabilityLabel"><span>Stability</span><span id="stabilityVal">100%</span></div>
     <div id="stabilityBar"><div id="stabilityFill"></div></div>
+  </div>
+  <div id="colorRow">
+    <span>Colour</span>
+    <input type="color" id="colorPick" value="#9aa0a6">
+    <button id="colorReset" title="Back to default colours">↺</button>
   </div>
 </div>
 
@@ -157,7 +170,8 @@
     <p class="sub">Build a skyscraper from blocks, slabs, columns, cores, glass and spires. Keep it supported — anything without footing comes crashing down.</p>
     <table>
       <tr><td>Left click</td><td>Place selected piece (or demolish)</td></tr>
-      <tr><td>1 – 6</td><td>Select piece type</td></tr>
+      <tr><td>1–9, 0, Q, E, F</td><td>Select piece type</td></tr>
+      <tr><td>Colour picker</td><td>Choose the colour of newly placed pieces</td></tr>
       <tr><td>R</td><td>Rotate piece 90°</td></tr>
       <tr><td>X</td><td>Demolish tool (50% refund)</td></tr>
       <tr><td>U</td><td>Undo last placement</td></tr>
@@ -204,13 +218,20 @@ const PIECES = [
   { id:'column',  name:'Column',         key:'3', cost:12,  w:1, d:1, h:4,   mass:0.6, color:0x8d949c, kind:'cylinder' },
   { id:'core',    name:'Structural Core',key:'4', cost:30,  w:2, d:2, h:6,   mass:2.2, color:0x6b7076, kind:'box' },
   { id:'glass',   name:'Glass Curtain',  key:'5', cost:18,  w:2, d:2, h:2,   mass:0.5, color:0x8fd4ff, kind:'glass' },
-  { id:'spire',   name:'Spire Cap',      key:'6', cost:25,  w:2, d:2, h:2,   mass:0.4, color:0xd8dde2, kind:'pyramid' },
+  { id:'rect',    name:'Rectangle Block',key:'6', cost:20,  w:4, d:2, h:2,   mass:1.4, color:0xa8adb3, kind:'box' },
+  { id:'tripyrr', name:'Triangle Pyramid',key:'7',cost:18,  w:2, d:2, h:2,   mass:0.5, color:0xcbb89a, kind:'cone', sides:3 },
+  { id:'spire',   name:'Pyramid',        key:'8', cost:25,  w:2, d:2, h:2,   mass:0.4, color:0xd8dde2, kind:'cone', sides:4 },
+  { id:'hexagon', name:'Hexagon Prism',  key:'9', cost:22,  w:2, d:2, h:2,   mass:1.1, color:0x98a4ae, kind:'cylinder', sides:6 },
+  { id:'pentagon',name:'Pentagon Prism', key:'0', cost:22,  w:2, d:2, h:2,   mass:1.1, color:0x93a0aa, kind:'cylinder', sides:5 },
+  { id:'octagon', name:'Octagon Prism',  key:'E', cost:22,  w:2, d:2, h:2,   mass:1.1, color:0x9fabb4, kind:'cylinder', sides:8 },
+  { id:'curve',   name:'Curved Spire',   key:'F', cost:35,  w:2, d:2, h:3,   mass:0.6, color:0xe3e7ea, kind:'lathe' },
 ];
 const PIECE_BY_ID = Object.fromEntries(PIECES.map(p => [p.id, p]));
 
 const state = {
   mode: 'free',
   money: Infinity,
+  color: null,
   pieces: [],
   tool: 'block',
   demolish: false,
@@ -337,32 +358,46 @@ function getGeometry(t, pw, pd, rot) {
   const key = `${t.id}_${rot}`;
   if (geoCache.has(key)) return geoCache.get(key);
   let g;
-  if (t.kind === 'box') g = new THREE.BoxGeometry(pw, t.h, pd);
-  else if (t.kind === 'cylinder') g = new THREE.CylinderGeometry(Math.min(pw, pd) * 0.46, Math.min(pw, pd) * 0.46, t.h, 20);
-  else g = new THREE.ConeGeometry(Math.max(pw, pd) * 0.71, t.h, 4);
-  if (t.kind === 'pyramid') g.rotateY(Math.PI / 4);
+  if (t.kind === 'box' || t.kind === 'glass') g = new THREE.BoxGeometry(pw, t.h, pd);
+  else if (t.kind === 'cylinder') {
+    const r = (Math.min(pw, pd) / 2) / Math.cos(Math.PI / t.sides);
+    g = new THREE.CylinderGeometry(r, r, t.h, t.sides);
+  } else if (t.kind === 'cone') {
+    const r = (Math.max(pw, pd) / 2) / Math.cos(Math.PI / t.sides);
+    g = new THREE.ConeGeometry(r, t.h, t.sides);
+    if (t.sides === 4) g.rotateY(Math.PI / 4);
+    if (t.sides === 3) g.rotateY(Math.PI / 6);
+  } else {
+    const pts = [];
+    for (let i = 0; i <= 10; i++) {
+      const s = i / 10;
+      pts.push(new THREE.Vector2(Math.max(0.03, 0.95 * Math.pow(1 - s, 1.4)), s * t.h));
+    }
+    g = new THREE.LatheGeometry(pts, 24);
+  }
   geoCache.set(key, g);
   return g;
 }
 
-function makeMaterial(t) {
+function makeMaterial(t, customColor) {
+  const base = customColor ?? t.color;
   if (t.kind === 'glass') return new THREE.MeshStandardMaterial({
-    color: t.color, transparent: true, opacity: 0.42, roughness: 0.08, metalness: 0.25 });
+    color: base, transparent: true, opacity: 0.42, roughness: 0.08, metalness: 0.25 });
   const jitter = 1 + (Math.random() - 0.5) * 0.06;
-  const c = new THREE.Color(t.color).multiplyScalar(jitter);
+  const c = new THREE.Color(base).multiplyScalar(jitter);
   return new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0.05 });
 }
 
-function addPiece(typeId, cx, cz, bottomY, rot, { silent = false } = {}) {
+function addPiece(typeId, cx, cz, bottomY, rot, { silent = false, color = null } = {}) {
   const t = PIECE_BY_ID[typeId];
   const pw = rot % 2 ? t.d : t.w;
   const pd = rot % 2 ? t.w : t.d;
-  const mesh = new THREE.Mesh(getGeometry(t, pw, pd, rot), makeMaterial(t));
+  const mesh = new THREE.Mesh(getGeometry(t, pw, pd, rot), makeMaterial(t, color));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.position.set(cx + pw / 2, bottomY + t.h / 2, cz + pd / 2);
   scene.add(mesh);
-  const p = { id: state.nextId++, type: typeId, t, cx, cz, pw, pd, y: bottomY, rot, mesh,
+  const p = { id: state.nextId++, type: typeId, t, cx, cz, pw, pd, y: bottomY, rot, mesh, color,
               falling: false, landed: false, fading: false, fade: 1, sup: 1,
               vel: new THREE.Vector3(), ang: new THREE.Vector3() };
   state.pieces.push(p);
@@ -479,7 +514,7 @@ function placeAction() {
   if (!g.userData.valid) { sfxError(); toast(g.userData.why || "Can't place here", 'bad'); return; }
   const t = PIECE_BY_ID[state.tool];
   if (state.mode === 'objective' && state.money < t.cost) { sfxError(); toast('Not enough budget', 'bad'); return; }
-  const p = addPiece(state.tool, g.userData.cx, g.userData.cz, g.userData.bottomY, state.rot);
+  const p = addPiece(state.tool, g.userData.cx, g.userData.cz, g.userData.bottomY, state.rot, { color: state.color });
   if (state.mode === 'objective') state.money -= t.cost;
   state.undoStack.push(p.id);
   if (state.undoStack.length > 100) state.undoStack.shift();
@@ -651,6 +686,12 @@ function bindInput() {
     renderer.setSize(innerWidth, innerHeight);
   });
 
+  document.getElementById('colorPick').addEventListener('input', e => { state.color = e.target.value; });
+  document.getElementById('colorReset').addEventListener('click', () => {
+    state.color = null;
+    document.getElementById('colorPick').value = '#9aa0a6';
+    sfxTick();
+  });
   document.getElementById('btnRotate').addEventListener('click', () => { state.rot = (state.rot + 1) % 4; sfxTick(); });
   document.getElementById('btnUndo').addEventListener('click', undoAction);
   document.getElementById('startBtn').addEventListener('click', () => {
@@ -841,7 +882,7 @@ function save() {
     mode: state.mode,
     money: state.money === Infinity ? null : state.money,
     survived: state.windstormSurvived,
-    pieces: state.pieces.filter(p => !p.falling).map(p => ({ t: p.type, cx: p.cx, cz: p.cz, y: p.y, r: p.rot })),
+    pieces: state.pieces.filter(p => !p.falling).map(p => ({ t: p.type, cx: p.cx, cz: p.cz, y: p.y, r: p.rot, c: p.color })),
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
 }
@@ -854,7 +895,7 @@ function loadSave() {
   state.money = state.mode === 'objective' ? (typeof data.money === 'number' ? data.money : OBJECTIVE_BUDGET) : Infinity;
   state.windstormSurvived = !!data.survived;
   for (const s of data.pieces) {
-    if (PIECE_BY_ID[s.t]) addPiece(s.t, s.cx, s.cz, s.y, s.r, { silent: true });
+    if (PIECE_BY_ID[s.t]) addPiece(s.t, s.cx, s.cz, s.y, s.r, { silent: true, color: s.c ?? null });
   }
   revalidate();
 }
