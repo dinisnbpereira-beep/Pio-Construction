@@ -317,6 +317,12 @@ const SCENARIOS = {
     budget: 1500, goal: 50, plot: 8, gusts: true,
     goalText: 'Reach 50 m and survive 2 windstorms',
   },
+  madeira: {
+    name: '🪨 Cliff Top, Madeira',
+    desc: 'Your plot ends at a sheer cliff above the Atlantic — beyond the edge there is nothing but wind and ocean. Cantilever a platform out over the void, then build your tower on it while Atlantic storms hammer the coast.',
+    budget: 2000, goal: 40, plot: 30, cliffX: 10, gusts: true,
+    goalText: 'Reach 40 m and survive 2 Atlantic storms',
+  },
 };
 
 const PIECES = [
@@ -345,6 +351,7 @@ const state = {
   color: null,
   size: 1,
   scenario: null,
+  cliffX: null,
   plotHalf: PLOT_HALF,
   waveCount: 0,
   waveTimer: 30,
@@ -369,7 +376,7 @@ const state = {
   nextId: 1,
 };
 
-let scene, camera, renderer, raycaster, groundPlane, plotMesh, gridHelper, edgeLines, waveMesh;
+let scene, camera, renderer, raycaster, groundPlane, plotMesh, gridHelper, edgeLines, waveMesh, groundMesh;
 let ghost, ghostOK, ghostBAD, hoveredPiece = null;
 const clouds = [];
 const geoCache = new Map();
@@ -423,6 +430,7 @@ function init() {
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  groundMesh = ground;
 
   setPlotSize(state.plotHalf);
 
@@ -609,6 +617,9 @@ function placementValid(typeId, cx, cz, bottomY, rot, scale = 1) {
       contact = Math.max(contact, overlapXZ(probe, q));
     }
     if (contact < 1) return { ok: false, why: 'Needs solid contact below' };
+  } else if (state.cliffX != null) {
+    const solidW = Math.max(0, Math.min(cx + pw, state.cliffX) - Math.max(cx, -H));
+    if (solidW * pd < 1) return { ok: false, why: 'No ground beyond the cliff edge!' };
   }
   return { ok: true };
 }
@@ -635,8 +646,20 @@ function revalidate() {
   }
   if (collapsed) { toast('💥 Part of your tower collapsed!', 'bad'); sfxRumble(); }
   if (state.mode === 'scenario' && state.scenario === 'jeddah') checkSoil();
+  if (state.mode === 'scenario' && state.scenario === 'madeira') checkCliff();
   computeStats();
   save();
+}
+
+function checkCliff() {
+  const H = state.plotHalf, edge = state.cliffX;
+  let fell = 0;
+  for (const p of state.pieces) {
+    if (p.falling || p.y >= 0.05) continue;
+    const solidW = Math.max(0, Math.min(p.cx + p.pw, edge) - Math.max(p.cx, -H));
+    if (solidW * p.pd < 0.35) { startFall(p); fell++; }
+  }
+  if (fell) { toast('🪨 Pieces slid off the cliff edge!', 'bad'); sfxRumble(); computeStats(); }
 }
 
 function checkSoil() {
@@ -940,6 +963,7 @@ function setMode(m) {
   if (m === 'objective') {
     state.plotHalf = PLOT_HALF;
     setPlotSize(PLOT_HALF);
+    state.cliffX = null;
     state.money = OBJECTIVE_BUDGET;
     state.windCooldown = 15;
     state.windstormSurvived = false;
@@ -948,6 +972,7 @@ function setMode(m) {
   } else {
     state.plotHalf = PLOT_HALF;
     setPlotSize(PLOT_HALF);
+    state.cliffX = null;
     state.money = Infinity;
     toast('🛠️ Free build: unlimited budget, calm skies');
   }
@@ -988,6 +1013,7 @@ function startScenario(key) {
   state.quakeTimer = 40;
   state.gustsSurvived = 0;
   state.windCooldown = 12;
+  state.cliffX = s.cliffX ?? null;
   for (const p of [...state.pieces]) removePiece(p);
   state.undoStack = [];
   state.height = 0;
@@ -1100,7 +1126,7 @@ function updateWind(dt) {
   if (state.mode === 'objective') { updateGusts(dt, 20, 0.5, () => { state.windstormSurvived = true; toast('Weathered the storm!', 'good'); }); return; }
   if (state.scenario === 'japan') updateTsunami(dt);
   else if (state.scenario === 'jeddah') updateQuakes(dt);
-  else if (state.scenario === 'tight') updateGusts(dt, 10, 0.6, () => { state.gustsSurvived++; toast(`Storm ${state.gustsSurvived} weathered!`, 'good'); updateHUD(); checkWin(); });
+  else if (state.scenario === 'tight' || state.scenario === 'madeira') updateGusts(dt, 10, 0.6, () => { state.gustsSurvived++; toast(`Storm ${state.gustsSurvived} weathered!`, 'good'); updateHUD(); checkWin(); });
 }
 
 function updateGusts(dt, surviveHeight, supLimit, onSurvive) {
@@ -1198,7 +1224,7 @@ function checkWin() {
     const s = SCENARIOS[state.scenario];
     const ok = state.height >= s.goal &&
       (state.scenario === 'japan' ? state.waveCount >= 3 :
-       state.scenario === 'tight' ? state.gustsSurvived >= 2 : true);
+       state.scenario === 'jeddah' ? true : state.gustsSurvived >= 2);
     if (ok) { showWin(s.name); }
     return;
   }
@@ -1269,6 +1295,7 @@ function applySaveData(data) {
     setPlotSize(s.plot);
     state.waveCount = data.waveCount ?? 0;
     state.gustsSurvived = data.gustsSurvived ?? 0;
+    state.cliffX = s.cliffX ?? null;
     state.waveActive = false;
     waveMesh.visible = false;
     state.waveTimer = 30;
@@ -1277,6 +1304,7 @@ function applySaveData(data) {
     applyScenery(data.scenario);
   } else {
     state.scenario = null;
+    state.cliffX = null;
     setPlotSize(PLOT_HALF);
     state.money = state.mode === 'objective' ? (typeof data.money === 'number' ? data.money : OBJECTIVE_BUDGET) : Infinity;
     clearScenery();
@@ -1370,6 +1398,7 @@ function clearScenery() {
     });
     scenery = null;
   }
+  if (groundMesh) groundMesh.visible = true;
   setSky(0x87b7e0, 0x87b7e0);
 }
 
@@ -1435,6 +1464,32 @@ function applyScenery(key) {
     }
     for (const [px, pz] of [[36, 22], [42, -18], [-38, 26], [-43, -10], [20, 40], [-16, -41]])
       scenery.add(makePalm(px, pz));
+  } else if (key === 'madeira') {
+    setSky(0x9fd4ef, 0xb4dcf0);
+    if (groundMesh) groundMesh.visible = false;
+    const plateau = new THREE.Mesh(new THREE.BoxGeometry(340, 60, 340), sMat(0x4c8f3f));
+    plateau.position.set(state.cliffX - 170, -30, 0);
+    plateau.receiveShadow = true;
+    scenery.add(plateau);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(3, 60, 340), sMat(0x6e5843));
+    wall.position.set(state.cliffX + 1.5, -30, 0);
+    scenery.add(wall);
+    const ledges = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3, 340), sMat(0x7d6a52));
+    ledges.position.set(state.cliffX + 0.4, -14, 0);
+    scenery.add(ledges);
+    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), sMat(0x1d6fa5, { roughness: 0.3 }));
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.set(0, -52, 0);
+    scenery.add(ocean);
+    for (let i = 0; i < 9; i++) {
+      const cl = new THREE.Mesh(new THREE.SphereGeometry(5 + Math.random() * 7, 8, 6),
+        sMat(0xffffff, { transparent: true, opacity: 0.85 }));
+      cl.scale.y = 0.4;
+      cl.position.set(state.cliffX + 20 + Math.random() * 150, -26 - Math.random() * 14, (Math.random() - 0.5) * 240);
+      scenery.add(cl);
+    }
+    for (const [tx, tz] of [[-40, -14], [-45, 10], [-38, 24], [-43, -28], [-36, -2]])
+      scenery.add(makePalm(tx, tz));
   } else if (key === 'tight') {
     setSky(0xaab6c4, 0xaab6c4);
     const palette = [0x6e7b8a, 0x8492a1, 0x9a8a74, 0x5f6b76, 0x77919e];
