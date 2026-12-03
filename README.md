@@ -22,6 +22,8 @@ Open `index.html` in any modern browser (needs internet once, for the Three.js C
   - 🏜️ **Weak Soil, Jeddah** — slender pieces sink under their own weight on soft ground; spread loads with slabs and foundations, survive tremors, reach 40 m
   - 🏙️ **Tight City Plot** — a 16×16 m lot with constant windstorms; reach 50 m and ride out 2 storms
 - **Orbit camera**, ghost preview with valid/invalid highlighting, rotate, undo, demolish with 50% refund
+- **Project saver** — save multiple named projects with full state (mode, scenario, budget, pieces), load or delete them any time
+- **Scenario scenery** — Tokyo gets an ocean, beach, palm trees and fishing boats; Jeddah gets rolling dunes under a desert sky; the Tight City Plot is hemmed in by neighbour towers
 - **Autosave** to localStorage, sound effects, day-lit scene with drifting clouds
 
 ## Controls

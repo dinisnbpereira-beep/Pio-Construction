@@ -44,6 +44,29 @@
   #colorReset, #sizeDown, #sizeUp{ width:26px; height:24px; border:1px solid var(--line); border-radius:6px; background:rgba(255,255,255,0.05);
     color:var(--dim); cursor:pointer; font-size:13px; }
   #sizeVal{ min-width:32px; text-align:center; font-size:13px; }
+  #projBtn{ margin-top:10px; width:100%; padding:7px; border:1px solid var(--line); border-radius:8px;
+    background:rgba(255,255,255,0.05); color:var(--text); cursor:pointer; font-size:12px; font-weight:600; }
+  #projBtn:hover{ background:rgba(255,200,87,0.15); }
+  #projectsModal{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
+    background:rgba(5,8,12,0.7); }
+  #projectsCard{ width:min(420px, 92vw); max-height:86vh; overflow-y:auto; padding:22px 24px; }
+  #projectsCard h2{ color:var(--accent); font-size:19px; margin-bottom:12px; }
+  .saveRow{ display:flex; gap:8px; margin-bottom:12px; }
+  .saveRow input{ flex:1; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
+    background:rgba(255,255,255,0.06); color:var(--text); font-size:13px; outline:none; }
+  .saveRow button{ padding:8px 16px; border:none; border-radius:8px; background:var(--accent); color:#1a1408;
+    font-weight:700; cursor:pointer; font-size:13px; }
+  .projRow{ display:flex; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid var(--line); }
+  .projInfo{ flex:1; }
+  .projInfo b{ display:block; font-size:13px; }
+  .projInfo span{ font-size:11px; color:var(--dim); }
+  .projLoad, .projDel{ border:1px solid var(--line); border-radius:7px; background:rgba(255,255,255,0.06);
+    color:var(--text); cursor:pointer; padding:5px 10px; font-size:12px; }
+  .projLoad:hover{ border-color:var(--accent); }
+  .projDel:hover{ border-color:var(--bad); color:var(--bad); }
+  .projEmpty{ color:var(--dim); font-size:13px; padding:10px 4px; }
+  #projClose{ margin-top:12px; width:100%; padding:10px; font-size:13px; font-weight:600; border:none; border-radius:10px;
+    background:rgba(255,255,255,0.1); color:var(--text); cursor:pointer; }
   #colorReset:hover{ color:var(--text); }
 
   #rightPanel{ position:fixed; top:14px; right:14px; width:250px; padding:12px 14px; z-index:10; }
@@ -171,6 +194,7 @@
     <b id="sizeVal">1×</b>
     <button id="sizeUp" title="Bigger">+</button>
   </div>
+  <button id="projBtn">💾 Projects</button>
 </div>
 
 <div id="rightPanel" class="panel">
@@ -223,6 +247,18 @@
       <tr><td>Touch</td><td>Tap to place · 1 finger orbit · pinch zoom · 2-finger pan</td></tr>
     </table>
     <button id="startBtn">Start Building</button>
+  </div>
+</div>
+
+<div id="projectsModal" class="hidden">
+  <div id="projectsCard" class="panel">
+    <h2>💾 Projects</h2>
+    <div class="saveRow">
+      <input id="projName" placeholder="Project name" maxlength="32">
+      <button id="projSave">Save</button>
+    </div>
+    <div id="projList"></div>
+    <button id="projClose">Close</button>
   </div>
 </div>
 
@@ -829,6 +865,19 @@ function bindInput() {
     renderer.setSize(innerWidth, innerHeight);
   });
 
+  document.getElementById('projBtn').addEventListener('click', () => {
+    document.getElementById('projName').value = '';
+    renderProjects();
+    document.getElementById('projectsModal').classList.remove('hidden');
+  });
+  document.getElementById('projSave').addEventListener('click', () => {
+    saveProject(document.getElementById('projName').value);
+  });
+  document.getElementById('projName').addEventListener('keydown', e => {
+    if (e.key === 'Enter') saveProject(e.target.value);
+  });
+  document.getElementById('projClose').addEventListener('click', () =>
+    document.getElementById('projectsModal').classList.add('hidden'));
   document.getElementById('barToggle').addEventListener('click', toggleBar);
   document.getElementById('sizeDown').addEventListener('click', () => changeSize(-1));
   document.getElementById('sizeUp').addEventListener('click', () => changeSize(1));
@@ -901,6 +950,7 @@ function setMode(m) {
     state.money = Infinity;
     toast('🛠️ Free build: unlimited budget, calm skies');
   }
+  clearScenery();
   updateModeUI();
   updateHUD();
   save();
@@ -926,6 +976,7 @@ function startScenario(key) {
   state.scenario = key;
   document.getElementById('scenarioPicker').classList.add('hidden');
   setPlotSize(s.plot);
+  applyScenery(key);
   state.money = s.budget;
   state.windstormSurvived = false;
   state.won = false;
@@ -1187,8 +1238,8 @@ function newTower() {
   }
 }
 
-function save() {
-  const data = {
+function buildSaveData() {
+  return {
     mode: state.mode,
     scenario: state.scenario,
     money: state.money === Infinity ? null : state.money,
@@ -1197,13 +1248,18 @@ function save() {
     gustsSurvived: state.gustsSurvived,
     pieces: state.pieces.filter(p => !p.falling).map(p => ({ t: p.type, cx: p.cx, cz: p.cz, y: p.y, r: p.rot, c: p.color, s: p.scale })),
   };
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
 }
 
-function loadSave() {
-  let data;
-  try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return; }
-  if (!data || !Array.isArray(data.pieces)) return;
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(buildSaveData())); } catch {}
+}
+
+function applySaveData(data) {
+  for (const p of [...state.pieces]) removePiece(p);
+  state.undoStack = [];
+  state.won = false;
+  document.getElementById('win').style.display = 'none';
+  hoveredPiece = null;
   state.mode = data.mode === 'objective' ? 'objective' : data.mode === 'scenario' ? 'scenario' : 'free';
   if (state.mode === 'scenario' && data.scenario && SCENARIOS[data.scenario]) {
     state.scenario = data.scenario;
@@ -1212,15 +1268,196 @@ function loadSave() {
     setPlotSize(s.plot);
     state.waveCount = data.waveCount ?? 0;
     state.gustsSurvived = data.gustsSurvived ?? 0;
+    state.waveActive = false;
+    waveMesh.visible = false;
+    state.waveTimer = 30;
+    state.quakeTimer = 40;
+    state.windCooldown = 12;
+    applyScenery(data.scenario);
   } else {
     state.scenario = null;
+    setPlotSize(PLOT_HALF);
     state.money = state.mode === 'objective' ? (typeof data.money === 'number' ? data.money : OBJECTIVE_BUDGET) : Infinity;
+    clearScenery();
   }
   state.windstormSurvived = !!data.survived;
   for (const s of data.pieces) {
     if (PIECE_BY_ID[s.t]) addPiece(s.t, s.cx, s.cz, s.y, s.r, { silent: true, color: s.c ?? null, scale: s.s ?? 1 });
   }
+  updateModeUI();
+  updateHUD();
   revalidate();
+}
+
+function loadSave() {
+  let data;
+  try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return; }
+  if (!data || !Array.isArray(data.pieces)) return;
+  applySaveData(data);
+}
+
+const PROJ_KEY = 'pio-construction-projects-v1';
+
+function listProjects() {
+  try { return JSON.parse(localStorage.getItem(PROJ_KEY)) || []; } catch { return []; }
+}
+
+function storeProjects(list) {
+  try { localStorage.setItem(PROJ_KEY, JSON.stringify(list)); } catch {}
+}
+
+function saveProject(name) {
+  name = (name || '').trim() || 'My Tower';
+  const list = listProjects();
+  const entry = { name, ts: Date.now(), data: buildSaveData() };
+  const i = list.findIndex(p => p.name === name);
+  if (i >= 0) list[i] = entry; else list.unshift(entry);
+  storeProjects(list);
+  renderProjects();
+  toast(`Saved "${name}"`, 'good');
+}
+
+function loadProject(name) {
+  const p = listProjects().find(p => p.name === name);
+  if (!p) return;
+  applySaveData(p.data);
+  document.getElementById('projectsModal').classList.add('hidden');
+  toast(`Loaded "${name}"`, 'good');
+}
+
+function deleteProject(name) {
+  storeProjects(listProjects().filter(p => p.name !== name));
+  renderProjects();
+}
+
+function renderProjects() {
+  const box = document.getElementById('projList');
+  box.innerHTML = '';
+  const list = listProjects();
+  if (!list.length) {
+    box.innerHTML = '<div class="projEmpty">No saved projects yet.</div>';
+    return;
+  }
+  for (const p of list) {
+    const row = document.createElement('div');
+    row.className = 'projRow';
+    const d = new Date(p.ts);
+    row.innerHTML = `<div class="projInfo"><b>${p.name}</b>
+      <span>${p.data.pieces.length} pieces · ${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+      <button class="projLoad">Load</button><button class="projDel">✕</button>`;
+    row.querySelector('.projLoad').addEventListener('click', () => loadProject(p.name));
+    row.querySelector('.projDel').addEventListener('click', () => deleteProject(p.name));
+    box.appendChild(row);
+  }
+}
+
+let scenery = null;
+
+function setSky(bg, fog) {
+  scene.background = new THREE.Color(bg);
+  scene.fog.color = new THREE.Color(fog);
+}
+
+function sMat(color, opts = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...opts });
+}
+
+function clearScenery() {
+  if (scenery) {
+    scene.remove(scenery);
+    scenery.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material && o.material !== _trussWireMat) o.material.dispose();
+    });
+    scenery = null;
+  }
+  setSky(0x87b7e0, 0x87b7e0);
+}
+
+function makePalm(x, z) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 7, 8), sMat(0x8a6239));
+  trunk.position.y = 3.5;
+  trunk.castShadow = true;
+  g.add(trunk);
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.6, 7), sMat(0x3f9142));
+  crown.position.y = 7.2;
+  crown.castShadow = true;
+  g.add(crown);
+  for (let i = 0; i < 5; i++) {
+    const a = i * (Math.PI * 2 / 5);
+    const frond = new THREE.Mesh(new THREE.SphereGeometry(0.9, 6, 5), sMat(0x357f38));
+    frond.scale.set(1.8, 0.35, 0.7);
+    frond.position.set(Math.cos(a) * 1.8, 6.7, Math.sin(a) * 1.8);
+    frond.rotation.y = -a;
+    g.add(frond);
+  }
+  g.position.set(x, 0, z);
+  return g;
+}
+
+function applyScenery(key) {
+  clearScenery();
+  scenery = new THREE.Group();
+  if (key === 'japan') {
+    setSky(0x9ec9e8, 0xa9cfe8);
+    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(400, 600), sMat(0x1d6fa5, { roughness: 0.25 }));
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.set(-240, 0.08, 0);
+    scenery.add(ocean);
+    const beach = new THREE.Mesh(new THREE.PlaneGeometry(16, 600), sMat(0xd9c491));
+    beach.rotation.x = -Math.PI / 2;
+    beach.position.set(-40, 0.05, 0);
+    scenery.add(beach);
+    for (const [bx, bz] of [[-70, -25], [-95, 30], [-62, 20]]) {
+      const boat = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(7, 1.6, 3), sMat(0xb3442e));
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.6, 2.2), sMat(0xe8e3d8));
+      cab.position.set(-1, 1.6, 0);
+      boat.add(hull, cab);
+      boat.position.set(bx, 0.9, bz);
+      boat.rotation.y = Math.random() * Math.PI;
+      scenery.add(boat);
+    }
+    for (const [px, pz] of [[-32, -18], [-33, 12], [-31, -2]]) scenery.add(makePalm(px, pz));
+  } else if (key === 'jeddah') {
+    setSky(0xf0d9a8, 0xe8cd96);
+    const sand = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), sMat(0xdfb878));
+    sand.rotation.x = -Math.PI / 2;
+    sand.position.y = 0.03;
+    scenery.add(sand);
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 60 + Math.random() * 150;
+      const dune = new THREE.Mesh(new THREE.SphereGeometry(8 + Math.random() * 16, 10, 8), sMat(0xd0a760));
+      dune.scale.y = 0.22;
+      dune.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      scenery.add(dune);
+    }
+    for (const [px, pz] of [[36, 22], [42, -18], [-38, 26], [-43, -10], [20, 40], [-16, -41]])
+      scenery.add(makePalm(px, pz));
+  } else if (key === 'tight') {
+    setSky(0xaab6c4, 0xaab6c4);
+    const palette = [0x6e7b8a, 0x8492a1, 0x9a8a74, 0x5f6b76, 0x77919e];
+    let n = 0;
+    for (let side = 0; side < 4; side++) {
+      for (let i = 0; i < 4; i++) {
+        const off = -27 + i * 18 + (Math.random() * 6 - 3);
+        const dist = 16 + Math.random() * 22;
+        const w = 8 + Math.random() * 10, d = 8 + Math.random() * 10, h = 10 + Math.random() * 26;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), sMat(palette[(side + i) % palette.length]));
+        if (side === 0) b.position.set(off, h / 2, -dist);
+        else if (side === 1) b.position.set(off, h / 2, dist);
+        else if (side === 2) b.position.set(-dist, h / 2, off);
+        else b.position.set(dist, h / 2, off);
+        b.castShadow = true;
+        b.receiveShadow = true;
+        scenery.add(b);
+        n++;
+      }
+    }
+  }
+  scene.add(scenery);
 }
 
 function initAudio() {
