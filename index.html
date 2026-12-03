@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pio Construction — 3D Skyscraper Builder</title>
+<style>
+  :root{
+    --panel: rgba(14,18,26,0.78);
+    --line: rgba(255,255,255,0.09);
+    --accent: #ffc857;
+    --good: #58d68d;
+    --warn: #f5a742;
+    --bad: #e8605a;
+    --text: #eef2f6;
+    --dim: #9aa7b5;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; overflow:hidden; background:#0b0e14; color:var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; }
+  canvas{ display:block; touch-action:none; }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow:0 8px 30px rgba(0,0,0,0.35); }
+
+  #hud{ position:fixed; top:14px; left:14px; padding:12px 16px; min-width:210px; z-index:10; }
+  #hud h1{ font-size:14px; letter-spacing:0.14em; text-transform:uppercase; color:var(--accent); margin-bottom:8px; }
+  .stat{ display:flex; justify-content:space-between; gap:16px; font-size:13px; padding:2px 0; }
+  .stat b{ font-variant-numeric: tabular-nums; }
+  #stabilityWrap{ margin-top:8px; }
+  #stabilityLabel{ font-size:11px; color:var(--dim); display:flex; justify-content:space-between; }
+  #stabilityBar{ height:8px; border-radius:6px; background:rgba(255,255,255,0.08); margin-top:4px; overflow:hidden; }
+  #stabilityFill{ height:100%; width:100%; border-radius:6px; background:var(--good); transition: width .25s, background .25s; }
+
+  #rightPanel{ position:fixed; top:14px; right:14px; width:250px; padding:12px 14px; z-index:10; }
+  .modeRow{ display:flex; gap:8px; margin-bottom:10px; }
+  .modeBtn{ flex:1; padding:7px 0; font-size:12px; font-weight:600; border-radius:9px; border:1px solid var(--line);
+    background:rgba(255,255,255,0.05); color:var(--dim); cursor:pointer; }
+  .modeBtn.active{ background:var(--accent); color:#1a1408; border-color:var(--accent); }
+  #objectives{ font-size:12.5px; }
+  #objectives .obj{ display:flex; align-items:center; gap:8px; padding:4px 0; color:var(--dim); }
+  #objectives .obj.done{ color:var(--good); }
+  #objectives .tick{ width:16px; text-align:center; }
+  .objbar{ height:5px; background:rgba(255,255,255,0.08); border-radius:4px; margin:3px 0 6px 24px; overflow:hidden; }
+  .objbarFill{ height:100%; background:var(--accent); width:0%; transition:width .3s; }
+  #windBadge{ margin-top:8px; font-size:12px; padding:5px 10px; border-radius:8px; text-align:center;
+    background:rgba(255,255,255,0.05); color:var(--dim); }
+  #windBadge.gust{ background:rgba(232,96,90,0.22); color:#ffb4b0; animation: pulse .5s infinite alternate; }
+  @keyframes pulse{ from{ opacity:0.75 } to{ opacity:1 } }
+
+  #toolbar{ position:fixed; left:50%; bottom:14px; transform:translateX(-50%); z-index:10;
+    display:flex; gap:8px; padding:10px; align-items:stretch; }
+  #toolbar::before{ content:""; position:absolute; top:0; left:12px; right:12px; height:4px; border-radius:4px;
+    background:repeating-linear-gradient(45deg, var(--accent) 0 10px, #1a1a1a 10px 20px); }
+  .toolBtn{ position:relative; min-width:86px; padding:12px 10px 8px; border-radius:10px; border:1px solid var(--line);
+    background:rgba(255,255,255,0.05); color:var(--text); cursor:pointer; text-align:center; }
+  .toolBtn:hover{ background:rgba(255,255,255,0.11); }
+  .toolBtn.active{ border-color:var(--accent); background:rgba(255,200,87,0.16); box-shadow:0 0 0 1px var(--accent) inset; }
+  .toolBtn .swatch{ width:34px; height:22px; margin:0 auto 6px; border-radius:5px; border:1px solid rgba(255,255,255,0.25); }
+  .toolBtn .tname{ font-size:11px; font-weight:600; }
+  .toolBtn .tcost{ font-size:10.5px; color:var(--dim); margin-top:2px; }
+  .toolBtn .key{ position:absolute; top:-8px; left:-6px; width:18px; height:18px; line-height:18px; font-size:10px;
+    background:#232a35; border:1px solid var(--line); border-radius:6px; color:var(--dim); }
+  .toolBtn.demolish.active{ border-color:var(--bad); background:rgba(232,96,90,0.16); box-shadow:0 0 0 1px var(--bad) inset; }
+
+  #toasts{ position:fixed; top:70px; left:50%; transform:translateX(-50%); z-index:20; display:flex;
+    flex-direction:column; gap:8px; align-items:center; pointer-events:none; }
+  .toast{ padding:9px 18px; border-radius:10px; font-size:13px; font-weight:600; background:var(--panel);
+    border:1px solid var(--line); animation: toastIn .25s ease-out; }
+  .toast.bad{ border-color:rgba(232,96,90,0.6); color:#ffb4b0; }
+  .toast.good{ border-color:rgba(88,214,141,0.6); color:#a9edc6; }
+  .toast.gold{ border-color:var(--accent); color:var(--accent); }
+  @keyframes toastIn{ from{ opacity:0; transform:translateY(-8px);} to{ opacity:1; transform:none; } }
+
+  #help{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
+    background:rgba(5,8,12,0.6); }
+  #helpCard{ width:min(560px, 92vw); padding:26px 30px; }
+  #helpCard h2{ color:var(--accent); font-size:20px; margin-bottom:4px; }
+  #helpCard p.sub{ color:var(--dim); font-size:13px; margin-bottom:16px; }
+  #helpCard table{ width:100%; border-collapse:collapse; font-size:13px; }
+  #helpCard td{ padding:5px 4px; border-bottom:1px solid var(--line); }
+  #helpCard td:first-child{ color:var(--accent); font-weight:600; width:170px; white-space:nowrap; }
+  #startBtn{ margin-top:18px; width:100%; padding:12px; font-size:15px; font-weight:700; border:none; border-radius:10px;
+    background:var(--accent); color:#1a1408; cursor:pointer; }
+  #startBtn:hover{ filter:brightness(1.08); }
+
+  #win{ position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:rgba(5,8,12,0.65); }
+  #winCard{ width:min(460px,92vw); padding:30px; text-align:center; }
+  #winCard h2{ font-size:26px; color:var(--accent); margin-bottom:6px; }
+  #winCard p{ color:var(--dim); font-size:14px; margin-bottom:14px; }
+  #winStats{ display:flex; justify-content:center; gap:22px; margin-bottom:20px; }
+  #winStats div b{ display:block; font-size:20px; }
+  #winStats div span{ font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:0.08em; }
+  #winBtns{ display:flex; gap:10px; }
+  #winBtns button{ flex:1; padding:11px; font-size:14px; font-weight:700; border:none; border-radius:10px; cursor:pointer; }
+  #keepBtn{ background:rgba(255,255,255,0.1); color:var(--text); }
+  #newBtn{ background:var(--accent); color:#1a1408; }
+
+  #hint{ position:fixed; bottom:14px; left:14px; padding:8px 12px; font-size:11.5px; color:var(--dim); z-index:10; }
+  #hint b{ color:var(--text); }
+  #actions{ position:fixed; right:14px; bottom:100px; display:none; flex-direction:column; gap:8px; z-index:10; }
+  #actions button{ width:52px; height:52px; font-size:22px; border-radius:12px; border:1px solid var(--line);
+    background:var(--panel); color:var(--text); cursor:pointer; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  #actions button:active{ background:rgba(255,200,87,0.25); }
+  @media (pointer: coarse){ #actions{ display:flex; } #hint{ display:none; } }
+  @media (max-width: 720px){
+    #hint{ display:none; }
+    .toolBtn{ min-width:62px; padding:10px 6px 6px; }
+    .toolBtn .tname{ font-size:10px; }
+    .toolBtn .tcost{ font-size:9px; }
+    #toolbar{ max-width:calc(100vw - 16px); overflow-x:auto; }
+    #rightPanel{ width:190px; padding:10px; }
+    #hud{ min-width:160px; padding:10px 12px; }
+  }
+  .hidden{ display:none !important; }
+</style>
+</head>
+<body>
+<div id="hud" class="panel">
+  <h1>Pio Construction</h1>
+  <div class="stat"><span>Height</span><b id="hHeight">0 m</b></div>
+  <div class="stat"><span>Pieces</span><b id="hPieces">0</b></div>
+  <div class="stat"><span>Budget</span><b id="hMoney">∞</b></div>
+  <div id="stabilityWrap">
+    <div id="stabilityLabel"><span>Stability</span><span id="stabilityVal">100%</span></div>
+    <div id="stabilityBar"><div id="stabilityFill"></div></div>
+  </div>
+</div>
+
+<div id="rightPanel" class="panel">
+  <div class="modeRow">
+    <button class="modeBtn active" id="modeFree">Free Build</button>
+    <button class="modeBtn" id="modeObj">Objective</button>
+  </div>
+  <div id="objectives" class="hidden">
+    <div class="obj" id="objHeight"><span class="tick">○</span><span>Reach 50 m height</span></div>
+    <div class="objbar"><div class="objbarFill" id="objHeightBar"></div></div>
+    <div class="obj" id="objStorm"><span class="tick">○</span><span>Survive a windstorm above 20 m</span></div>
+    <div class="obj" id="objBudget"><span class="tick">○</span><span>Build within $1,500 budget</span></div>
+  </div>
+  <div id="windBadge">Calm skies</div>
+</div>
+
+<div id="toolbar" class="panel"></div>
+
+<div id="toasts"></div>
+
+<div id="actions">
+  <button id="btnRotate" title="Rotate piece">↻</button>
+  <button id="btnUndo" title="Undo">↶</button>
+</div>
+
+<div id="hint" class="panel"><b>Left-drag</b> orbit · <b>Wheel</b> zoom · <b>Middle/Shift-drag</b> pan · <b>H</b> help</div>
+
+<div id="help">
+  <div id="helpCard" class="panel">
+    <h2>🏗️ Pio Construction</h2>
+    <p class="sub">Build a skyscraper from blocks, slabs, columns, cores, glass and spires. Keep it supported — anything without footing comes crashing down.</p>
+    <table>
+      <tr><td>Left click</td><td>Place selected piece (or demolish)</td></tr>
+      <tr><td>1 – 6</td><td>Select piece type</td></tr>
+      <tr><td>R</td><td>Rotate piece 90°</td></tr>
+      <tr><td>X</td><td>Demolish tool (50% refund)</td></tr>
+      <tr><td>U</td><td>Undo last placement</td></tr>
+      <tr><td>Left-drag / Middle-drag</td><td>Orbit / pan camera</td></tr>
+      <tr><td>Wheel</td><td>Zoom</td></tr>
+      <tr><td>H</td><td>Toggle this help</td></tr>
+      <tr><td>Touch</td><td>Tap to place · 1 finger orbit · pinch zoom · 2-finger pan</td></tr>
+    </table>
+    <button id="startBtn">Start Building</button>
+  </div>
+</div>
+
+<div id="win">
+  <div id="winCard" class="panel">
+    <h2>🏆 Tower Complete!</h2>
+    <p>Your skyscraper reached 50 m and survived a windstorm.</p>
+    <div id="winStats">
+      <div><b id="wHeight">0 m</b><span>Height</span></div>
+      <div><b id="wPieces">0</b><span>Pieces</span></div>
+      <div><b id="wMoney">$0</b><span>Left over</span></div>
+    </div>
+    <div id="winBtns">
+      <button id="keepBtn">Keep Building</button>
+      <button id="newBtn">New Tower</button>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const CELL = 1;
+const PLOT_HALF = 30;
+const GOAL_HEIGHT = 50;
+const OBJECTIVE_BUDGET = 1500;
+const SAVE_KEY = 'pio-construction-save-v1';
+
+const PIECES = [
+  { id:'block',   name:'Concrete Block', key:'1', cost:10,  w:2, d:2, h:2,   mass:1.0, color:0x9aa0a6, kind:'box' },
+  { id:'slab',    name:'Floor Slab',     key:'2', cost:15,  w:4, d:4, h:0.5, mass:1.6, color:0xc9cfd6, kind:'box' },
+  { id:'column',  name:'Column',         key:'3', cost:12,  w:1, d:1, h:4,   mass:0.6, color:0x8d949c, kind:'cylinder' },
+  { id:'core',    name:'Structural Core',key:'4', cost:30,  w:2, d:2, h:6,   mass:2.2, color:0x6b7076, kind:'box' },
+  { id:'glass',   name:'Glass Curtain',  key:'5', cost:18,  w:2, d:2, h:2,   mass:0.5, color:0x8fd4ff, kind:'glass' },
+  { id:'spire',   name:'Spire Cap',      key:'6', cost:25,  w:2, d:2, h:2,   mass:0.4, color:0xd8dde2, kind:'pyramid' },
+];
+const PIECE_BY_ID = Object.fromEntries(PIECES.map(p => [p.id, p]));
+
+const state = {
+  mode: 'free',
+  money: Infinity,
+  pieces: [],
+  tool: 'block',
+  demolish: false,
+  rot: 0,
+  undoStack: [],
+  height: 0,
+  stability: 100,
+  windstormSurvived: false,
+  won: false,
+  windCooldown: 18,
+  gustTimer: 0,
+  gustActive: false,
+  startTime: performance.now(),
+  nextId: 1,
+};
+
+let scene, camera, renderer, raycaster, groundPlane;
+let ghost, ghostOK, ghostBAD, hoveredPiece = null;
+const clouds = [];
+const geoCache = new Map();
+let audioCtx = null;
+let rumbleCooldown = 0;
+
+const mouse = { x: 0, y: 0, nx: 0, ny: 0 };
+const pointers = new Map();
+let pinch = null;
+const cam = { theta: 0.75, phi: 1.02, radius: 58, target: new THREE.Vector3(0, 10, 0),
+              tTheta: 0.75, tPhi: 1.02, tRadius: 58, shake: 0 };
+
+const clock = new THREE.Clock();
+
+init();
+animate();
+
+function init() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87b7e0);
+  scene.fog = new THREE.Fog(0x87b7e0, 160, 420);
+
+  camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 1000);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  document.body.appendChild(renderer.domElement);
+
+  const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x4a4438, 0.9);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
+  sun.position.set(70, 110, 40);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -90; sun.shadow.camera.right = 90;
+  sun.shadow.camera.top = 90; sun.shadow.camera.bottom = -90;
+  sun.shadow.camera.far = 400;
+  sun.shadow.bias = -0.0004;
+  scene.add(sun);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(600, 600),
+    new THREE.MeshStandardMaterial({ color: 0x3d434c, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const plot = new THREE.Mesh(
+    new THREE.PlaneGeometry(PLOT_HALF * 2 + 4, PLOT_HALF * 2 + 4),
+    new THREE.MeshStandardMaterial({ color: 0x333a44, roughness: 0.95 })
+  );
+  plot.rotation.x = -Math.PI / 2;
+  plot.position.y = 0.02;
+  plot.receiveShadow = true;
+  scene.add(plot);
+
+  const grid = new THREE.GridHelper(PLOT_HALF * 2, PLOT_HALF * 2, 0x5a6472, 0x47505c);
+  grid.position.y = 0.04;
+  scene.add(grid);
+
+  const edge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.PlaneGeometry(PLOT_HALF * 2 + 4, PLOT_HALF * 2 + 4)),
+    new THREE.LineBasicMaterial({ color: 0xffc857 })
+  );
+  edge.rotation.x = -Math.PI / 2;
+  edge.position.y = 0.06;
+  scene.add(edge);
+
+  for (let i = 0; i < 7; i++) {
+    const cloud = new THREE.Group();
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    for (let j = 0; j < 4; j++) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(6 + Math.random() * 6, 10, 8), mat);
+      s.position.set((Math.random() - 0.5) * 22, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 12);
+      s.scale.y = 0.55;
+      cloud.add(s);
+    }
+    cloud.position.set((Math.random() - 0.5) * 380, 90 + Math.random() * 70, (Math.random() - 0.5) * 380);
+    cloud.userData.speed = 1 + Math.random() * 2;
+    scene.add(cloud);
+    clouds.push(cloud);
+  }
+
+  raycaster = new THREE.Raycaster();
+  groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+  ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({
+    color: 0x58d68d, transparent: true, opacity: 0.45, depthWrite: false }));
+  ghost.visible = false;
+  scene.add(ghost);
+  ghostOK = ghost.material;
+  ghostBAD = new THREE.MeshBasicMaterial({ color: 0xe8605a, transparent: true, opacity: 0.45, depthWrite: false });
+
+  buildToolbar();
+  bindInput();
+  loadSave();
+  updateModeUI();
+  updateHUD();
+}
+
+function getGeometry(t, pw, pd, rot) {
+  const key = `${t.id}_${rot}`;
+  if (geoCache.has(key)) return geoCache.get(key);
+  let g;
+  if (t.kind === 'box') g = new THREE.BoxGeometry(pw, t.h, pd);
+  else if (t.kind === 'cylinder') g = new THREE.CylinderGeometry(Math.min(pw, pd) * 0.46, Math.min(pw, pd) * 0.46, t.h, 20);
+  else g = new THREE.ConeGeometry(Math.max(pw, pd) * 0.71, t.h, 4);
+  if (t.kind === 'pyramid') g.rotateY(Math.PI / 4);
+  geoCache.set(key, g);
+  return g;
+}
+
+function makeMaterial(t) {
+  if (t.kind === 'glass') return new THREE.MeshStandardMaterial({
+    color: t.color, transparent: true, opacity: 0.42, roughness: 0.08, metalness: 0.25 });
+  const jitter = 1 + (Math.random() - 0.5) * 0.06;
+  const c = new THREE.Color(t.color).multiplyScalar(jitter);
+  return new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0.05 });
+}
+
+function addPiece(typeId, cx, cz, bottomY, rot, { silent = false } = {}) {
+  const t = PIECE_BY_ID[typeId];
+  const pw = rot % 2 ? t.d : t.w;
+  const pd = rot % 2 ? t.w : t.d;
+  const mesh = new THREE.Mesh(getGeometry(t, pw, pd, rot), makeMaterial(t));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.position.set(cx + pw / 2, bottomY + t.h / 2, cz + pd / 2);
+  scene.add(mesh);
+  const p = { id: state.nextId++, type: typeId, t, cx, cz, pw, pd, y: bottomY, rot, mesh,
+              falling: false, landed: false, fading: false, fade: 1, sup: 1,
+              vel: new THREE.Vector3(), ang: new THREE.Vector3() };
+  state.pieces.push(p);
+  if (!silent) sfxPlace();
+  return p;
+}
+
+function removePiece(p) {
+  scene.remove(p.mesh);
+  p.mesh.material.dispose();
+  const i = state.pieces.indexOf(p);
+  if (i >= 0) state.pieces.splice(i, 1);
+}
+
+function footprintRect(p) { return { x1: p.cx, x2: p.cx + p.pw, z1: p.cz, z2: p.cz + p.pd }; }
+
+function overlapXZ(a, b) {
+  const A = footprintRect(a), B = footprintRect(b);
+  const ox = Math.min(A.x2, B.x2) - Math.max(A.x1, B.x1);
+  const oz = Math.min(A.z2, B.z2) - Math.max(A.z1, B.z1);
+  return (ox > 0 && oz > 0) ? ox * oz : 0;
+}
+
+function supportsFor(p, pool) {
+  const top = p.y;
+  return pool.filter(q => q !== p && Math.abs(q.y + q.t.h - top) < 0.06 && overlapXZ(p, q) > 0);
+}
+
+function supportFrac(p, pool) {
+  if (p.y < 0.05) return 1;
+  let best = 0;
+  for (const q of pool) {
+    if (q === p || Math.abs(q.y + q.t.h - p.y) > 0.06) continue;
+    best = Math.max(best, overlapXZ(p, q));
+  }
+  return best / (p.pw * p.pd);
+}
+
+function placementValid(typeId, cx, cz, bottomY, rot) {
+  const t = PIECE_BY_ID[typeId];
+  const pw = rot % 2 ? t.d : t.w;
+  const pd = rot % 2 ? t.w : t.d;
+  if (cx < -PLOT_HALF || cz < -PLOT_HALF || cx + pw > PLOT_HALF || cz + pd > PLOT_HALF) return { ok: false, why: 'Outside the plot' };
+  const probe = { cx, cz, pw, pd, y: bottomY, t };
+  for (const q of state.pieces) {
+    if (q.falling) continue;
+    if (overlapXZ(probe, q) > 0 && bottomY < q.y + q.t.h - 0.05 && q.y < bottomY + t.h - 0.05)
+      return { ok: false, why: 'Blocked by another piece' };
+  }
+  if (bottomY > 0.05) {
+    const frac = supportFrac(probe, state.pieces.filter(q => !q.falling));
+    if (frac < 0.25) return { ok: false, why: 'Not enough support below' };
+  }
+  return { ok: true };
+}
+
+function revalidate() {
+  const alive = state.pieces.filter(p => !p.falling).sort((a, b) => a.y - b.y);
+  const supported = new Set();
+  let collapsed = false;
+  for (const p of alive) {
+    if (p.y < 0.05) { supported.add(p); p.sup = 1; continue; }
+    const sups = supportsFor(p, alive.filter(q => supported.has(q)));
+    if (sups.length) {
+      supported.add(p);
+      let best = 0;
+      for (const q of sups) best = Math.max(best, overlapXZ(p, q));
+      p.sup = best / (p.pw * p.pd);
+      if (p.sup < 0.22) { startFall(p); collapsed = true; }
+    } else {
+      startFall(p);
+      collapsed = true;
+    }
+  }
+  if (collapsed) { toast('💥 Part of your tower collapsed!', 'bad'); sfxRumble(); }
+  computeStats();
+  save();
+}
+
+function computeStats() {
+  const alive = state.pieces.filter(p => !p.falling);
+  let maxTop = 0;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const elevated = [];
+  for (const p of alive) {
+    maxTop = Math.max(maxTop, p.y + p.t.h);
+    if (p.y < 0.05) {
+      minX = Math.min(minX, p.cx); maxX = Math.max(maxX, p.cx + p.pw);
+      minZ = Math.min(minZ, p.cz); maxZ = Math.max(maxZ, p.cz + p.pd);
+    } else elevated.push(p);
+  }
+  state.height = maxTop;
+  const base = alive.length ? Math.max(maxX - minX, maxZ - minZ, 2) : 2;
+  const aspect = maxTop / Math.max(4, base);
+  const avgSup = elevated.length ? elevated.reduce((s, p) => s + p.sup, 0) / elevated.length : 1;
+  state.stability = alive.length
+    ? Math.max(4, Math.min(100, Math.round(115 - aspect * 32 - (1 - avgSup) * 42)))
+    : 100;
+}
+
+function startFall(p) {
+  if (p.falling) return;
+  p.falling = true;
+  p.landed = false;
+  p.mesh.material.transparent = true;
+  p.vel.set((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3);
+  p.ang.set((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3);
+}
+
+function placeAction() {
+  const g = ghost;
+  currentGhost = g;
+  if (!g || !g.visible) return;
+  if (!g.userData.valid) { sfxError(); toast(g.userData.why || "Can't place here", 'bad'); return; }
+  const t = PIECE_BY_ID[state.tool];
+  if (state.mode === 'objective' && state.money < t.cost) { sfxError(); toast('Not enough budget', 'bad'); return; }
+  const p = addPiece(state.tool, g.userData.cx, g.userData.cz, g.userData.bottomY, state.rot);
+  if (state.mode === 'objective') state.money -= t.cost;
+  state.undoStack.push(p.id);
+  if (state.undoStack.length > 100) state.undoStack.shift();
+  hoveredPiece = null;
+  revalidate();
+  updateHUD();
+  checkWin();
+}
+
+function demolishAction(piece) {
+  if (!piece) return;
+  const refund = Math.round(PIECE_BY_ID[piece.type].cost * 0.5);
+  if (state.mode === 'objective') state.money = Math.min(OBJECTIVE_BUDGET, state.money + refund);
+  removePiece(piece);
+  hoveredPiece = null;
+  sfxDemolish();
+  revalidate();
+  updateHUD();
+}
+
+function undoAction() {
+  while (state.undoStack.length) {
+    const id = state.undoStack.pop();
+    const p = state.pieces.find(q => q.id === id && !q.falling);
+    if (p) {
+      removePiece(p);
+      sfxDemolish();
+      revalidate();
+      updateHUD();
+      return;
+    }
+  }
+  toast('Nothing to undo', 'bad');
+}
+
+let currentGhost = null;
+
+function updateGhost() {
+  if (pointers.size >= 2) { ghost.visible = false; return; }
+  raycaster.setFromCamera({ x: mouse.nx, y: mouse.ny }, camera);
+  if (state.demolish) {
+    ghost.visible = false;
+    const meshes = state.pieces.filter(p => !p.falling).map(p => p.mesh);
+    const hits = raycaster.intersectObjects(meshes, false);
+    const hitP = hits.length ? state.pieces.find(p => p.mesh === hits[0].object) : null;
+    setHovered(hitP);
+    return;
+  }
+  setHovered(null);
+  const statics = state.pieces.filter(p => !p.falling);
+  const pieceHits = raycaster.intersectObjects(statics.map(p => p.mesh), false);
+  let bottomY = 0, aim = null;
+  const gp = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(groundPlane, gp) && (!pieceHits.length ||
+      raycaster.ray.origin.distanceTo(gp) < pieceHits[0].distance)) {
+    aim = gp;
+  } else if (pieceHits.length) {
+    const hp = pieceHits[0].point;
+    const p = state.pieces.find(q => q.mesh === pieceHits[0].object);
+    bottomY = p.y + p.t.h;
+    aim = hp;
+  }
+  if (!aim) { ghost.visible = false; return; }
+  const t = PIECE_BY_ID[state.tool];
+  const pw = state.rot % 2 ? t.d : t.w;
+  const pd = state.rot % 2 ? t.w : t.d;
+  const cx = Math.round(aim.x - pw / 2);
+  const cz = Math.round(aim.z - pd / 2);
+  const v = placementValid(state.tool, cx, cz, bottomY, state.rot);
+  ghost.geometry = getGeometry(t, pw, pd, state.rot);
+  ghost.material = v.ok ? ghostOK : ghostBAD;
+  ghost.position.set(cx + pw / 2, bottomY + t.h / 2, cz + pd / 2);
+  ghost.userData = { valid: v.ok, why: v.why, cx, cz, bottomY };
+  ghost.visible = true;
+}
+
+function panBy(dx, dy) {
+  const scale = cam.radius * 0.0016;
+  const right = new THREE.Vector3().subVectors(camera.position, cam.target).cross(camera.up).normalize();
+  const fwd = new THREE.Vector3().subVectors(cam.target, camera.position).setY(0).normalize();
+  cam.target.addScaledVector(right, -dx * scale).addScaledVector(fwd, -dy * scale);
+  cam.target.x = THREE.MathUtils.clamp(cam.target.x, -PLOT_HALF, PLOT_HALF);
+  cam.target.z = THREE.MathUtils.clamp(cam.target.z, -PLOT_HALF, PLOT_HALF);
+}
+
+function setHovered(p) {
+  if (hoveredPiece === p) return;
+  if (hoveredPiece && state.pieces.includes(hoveredPiece)) {
+    hoveredPiece.mesh.material.emissive.setHex(0x000000);
+  }
+  hoveredPiece = p;
+  if (p) p.mesh.material.emissive.setHex(0x881511);
+}
+
+function bindInput() {
+  const el = renderer.domElement;
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  el.addEventListener('pointerdown', e => {
+    initAudio();
+    el.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0,
+      button: e.button,
+      pan: e.button === 1 || (e.button === 0 && e.shiftKey) });
+    mouse.nx = (e.clientX / innerWidth) * 2 - 1;
+    mouse.ny = -(e.clientY / innerHeight) * 2 + 1;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = { dist: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)),
+        midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2, radius: cam.tRadius };
+    }
+  });
+  el.addEventListener('pointermove', e => {
+    mouse.nx = (e.clientX / innerWidth) * 2 - 1;
+    mouse.ny = -(e.clientY / innerHeight) * 2 + 1;
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.moved += Math.abs(dx) + Math.abs(dy);
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size >= 2 && pinch) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y));
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+      cam.tRadius = THREE.MathUtils.clamp(pinch.radius * pinch.dist / dist, 8, 240);
+      panBy(midX - pinch.midX, midY - pinch.midY);
+      pinch.midX = midX; pinch.midY = midY;
+      return;
+    }
+    if (p.pan) { p.moved = 999; panBy(dx, dy); return; }
+    if (p.moved > 6 && (p.button === 0 || p.button === 2)) {
+      cam.tTheta -= dx * 0.006;
+      cam.tPhi = THREE.MathUtils.clamp(cam.tPhi - dy * 0.005, 0.15, 1.48);
+    }
+  });
+  const endPointer = e => {
+    const p = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (!p || e.type !== 'pointerup') return;
+    if (p.moved < 8 && !p.pan && p.button === 0) {
+      updateGhost();
+      if (state.demolish) demolishAction(hoveredPiece);
+      else placeAction();
+    }
+  };
+  el.addEventListener('pointerup', endPointer);
+  el.addEventListener('pointercancel', endPointer);
+  el.addEventListener('wheel', e => {
+    e.preventDefault();
+    cam.tRadius = THREE.MathUtils.clamp(cam.tRadius * (1 + Math.sign(e.deltaY) * 0.12), 8, 240);
+  }, { passive: false });
+
+  addEventListener('keydown', e => {
+    if (e.repeat) return;
+    const k = e.key.toLowerCase();
+    const byKey = PIECES.findIndex(p => p.key === e.key);
+    if (byKey >= 0) { selectTool(PIECES[byKey].id); return; }
+    if (k === 'r') { state.rot = (state.rot + 1) % 4; sfxTick(); }
+    else if (k === 'x' || k === 'd') toggleDemolish();
+    else if (k === 'u' || (k === 'z' && e.ctrlKey)) { e.preventDefault(); undoAction(); }
+    else if (k === 'h') document.getElementById('help').classList.toggle('hidden');
+    else if (k === 'escape') { if (state.demolish) toggleDemolish(); }
+    else if (k === 'c') { cam.tTheta = 0.75; cam.tPhi = 1.02; cam.tRadius = 58; cam.target.set(0, 10, 0); }
+  });
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  document.getElementById('btnRotate').addEventListener('click', () => { state.rot = (state.rot + 1) % 4; sfxTick(); });
+  document.getElementById('btnUndo').addEventListener('click', undoAction);
+  document.getElementById('startBtn').addEventListener('click', () => {
+    document.getElementById('help').classList.add('hidden');
+    initAudio();
+  });
+  document.getElementById('modeFree').addEventListener('click', () => setMode('free'));
+  document.getElementById('modeObj').addEventListener('click', () => setMode('objective'));
+  document.getElementById('keepBtn').addEventListener('click', () =>
+    document.getElementById('win').style.display = 'none');
+  document.getElementById('newBtn').addEventListener('click', () => newTower());
+}
+
+function selectTool(id) {
+  state.tool = id;
+  if (state.demolish) toggleDemolish();
+  refreshToolbar();
+}
+
+function toggleDemolish() {
+  state.demolish = !state.demolish;
+  refreshToolbar();
+  renderer.domElement.style.cursor = state.demolish ? 'crosshair' : 'default';
+}
+
+function setMode(m) {
+  state.mode = m;
+  if (m === 'objective') {
+    state.money = OBJECTIVE_BUDGET;
+    state.windCooldown = 15;
+    state.windstormSurvived = false;
+    state.won = false;
+    toast('🎯 Objective mode: reach 50 m and survive the wind!', 'gold');
+  } else {
+    state.money = Infinity;
+    toast('🛠️ Free build: unlimited budget, calm skies');
+  }
+  updateModeUI();
+  updateHUD();
+  save();
+}
+
+function updateModeUI() {
+  document.getElementById('modeFree').classList.toggle('active', state.mode === 'free');
+  document.getElementById('modeObj').classList.toggle('active', state.mode === 'objective');
+  document.getElementById('objectives').classList.toggle('hidden', state.mode !== 'objective');
+}
+
+function buildToolbar() {
+  const bar = document.getElementById('toolbar');
+  bar.innerHTML = '';
+  for (const t of PIECES) {
+    const b = document.createElement('button');
+    b.className = 'toolBtn';
+    b.dataset.tool = t.id;
+    const col = '#' + new THREE.Color(t.color).getHexString();
+    b.innerHTML = `<span class="key">${PIECES.indexOf(t) + 1}</span>
+      <div class="swatch" style="background:${col};${t.kind === 'glass' ? 'opacity:.55' : ''}"></div>
+      <div class="tname">${t.name}</div><div class="tcost"></div>`;
+    b.addEventListener('click', () => selectTool(t.id));
+    bar.appendChild(b);
+  }
+  const x = document.createElement('button');
+  x.className = 'toolBtn demolish';
+  x.innerHTML = `<span class="key">X</span><div class="swatch" style="background:#e8605a"></div>
+    <div class="tname">Demolish</div><div class="tcost">50% refund</div>`;
+  x.addEventListener('click', toggleDemolish);
+  bar.appendChild(x);
+  refreshToolbar();
+}
+
+function refreshToolbar() {
+  document.querySelectorAll('.toolBtn').forEach(b => {
+    const tool = b.dataset.tool;
+    b.classList.toggle('active', tool ? (!state.demolish && state.tool === tool) : state.demolish);
+    if (tool) {
+      const t = PIECE_BY_ID[tool];
+      b.querySelector('.tcost').textContent = state.mode === 'objective' ? '$' + t.cost : 'free';
+    }
+  });
+}
+
+function updateHUD() {
+  document.getElementById('hHeight').textContent = state.height.toFixed(1) + ' m';
+  document.getElementById('hPieces').textContent = state.pieces.filter(p => !p.falling).length;
+  document.getElementById('hMoney').textContent = state.mode === 'objective'
+    ? '$' + Math.max(0, Math.floor(state.money)) : '∞';
+  const s = state.stability;
+  document.getElementById('stabilityVal').textContent = s + '%';
+  const fill = document.getElementById('stabilityFill');
+  fill.style.width = s + '%';
+  fill.style.background = s > 66 ? 'var(--good)' : s > 33 ? 'var(--warn)' : 'var(--bad)';
+  const oh = document.getElementById('objHeight');
+  const done = state.height >= GOAL_HEIGHT;
+  oh.classList.toggle('done', done);
+  oh.querySelector('.tick').textContent = done ? '✓' : '○';
+  document.getElementById('objHeightBar').style.width = Math.min(100, state.height / GOAL_HEIGHT * 100) + '%';
+  const os = document.getElementById('objStorm');
+  os.classList.toggle('done', state.windstormSurvived);
+  os.querySelector('.tick').textContent = state.windstormSurvived ? '✓' : '○';
+  const ob = document.getElementById('objBudget');
+  ob.classList.toggle('done', state.mode === 'objective');
+  refreshToolbar();
+}
+
+function toast(msg, cls = '') {
+  const box = document.getElementById('toasts');
+  const d = document.createElement('div');
+  d.className = 'toast ' + cls;
+  d.textContent = msg;
+  box.appendChild(d);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity .4s'; }, 2800);
+  setTimeout(() => d.remove(), 3300);
+}
+
+function updateWind(dt) {
+  if (state.mode !== 'objective') {
+    setWindBadge('Calm skies', false);
+    return;
+  }
+  if (state.gustActive) {
+    state.gustTimer -= dt;
+    cam.shake = Math.max(cam.shake, 0.12);
+    setWindBadge('🌬️ WINDSTORM — hold on!', true);
+    if (state.gustTimer <= 0) {
+      state.gustActive = false;
+      state.windCooldown = 24 + Math.random() * 16;
+      if (state.height >= 20) {
+        state.windstormSurvived = true;
+        toast('Weathered the storm!', 'good');
+        updateHUD();
+        checkWin();
+      }
+    }
+  } else {
+    state.windCooldown -= dt;
+    setWindBadge(`Next storm in ${Math.ceil(state.windCooldown)}s`, false);
+    if (state.windCooldown <= 0) {
+      state.gustActive = true;
+      state.gustTimer = 3.2;
+      sfxWind();
+      let lost = 0;
+      for (const p of state.pieces) {
+        if (!p.falling && p.y > 6 && p.sup < 0.5 && Math.random() < 0.8) { startFall(p); lost++; }
+      }
+      if (lost) { toast('🌬️ The storm tore off weakly supported sections!', 'bad'); sfxRumble(); revalidate(); }
+    }
+  }
+}
+
+function setWindBadge(text, gust) {
+  const b = document.getElementById('windBadge');
+  b.textContent = text;
+  b.classList.toggle('gust', gust);
+}
+
+function checkWin() {
+  if (state.mode !== 'objective' || state.won) return;
+  if (state.height >= GOAL_HEIGHT && state.windstormSurvived) {
+    state.won = true;
+    document.getElementById('wHeight').textContent = state.height.toFixed(1) + ' m';
+    document.getElementById('wPieces').textContent = state.pieces.filter(p => !p.falling).length;
+    document.getElementById('wMoney').textContent = '$' + Math.max(0, Math.floor(state.money));
+    document.getElementById('win').style.display = 'flex';
+    sfxWin();
+  }
+}
+
+function newTower() {
+  for (const p of [...state.pieces]) removePiece(p);
+  state.undoStack = [];
+  state.money = state.mode === 'objective' ? OBJECTIVE_BUDGET : Infinity;
+  state.windstormSurvived = false;
+  state.won = false;
+  state.windCooldown = 15;
+  state.height = 0;
+  state.stability = 100;
+  state.startTime = performance.now();
+  document.getElementById('win').style.display = 'none';
+  hoveredPiece = null;
+  revalidate();
+  updateHUD();
+}
+
+function save() {
+  const data = {
+    mode: state.mode,
+    money: state.money === Infinity ? null : state.money,
+    survived: state.windstormSurvived,
+    pieces: state.pieces.filter(p => !p.falling).map(p => ({ t: p.type, cx: p.cx, cz: p.cz, y: p.y, r: p.rot })),
+  };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
+}
+
+function loadSave() {
+  let data;
+  try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return; }
+  if (!data || !Array.isArray(data.pieces)) return;
+  state.mode = data.mode === 'objective' ? 'objective' : 'free';
+  state.money = state.mode === 'objective' ? (typeof data.money === 'number' ? data.money : OBJECTIVE_BUDGET) : Infinity;
+  state.windstormSurvived = !!data.survived;
+  for (const s of data.pieces) {
+    if (PIECE_BY_ID[s.t]) addPiece(s.t, s.cx, s.cz, s.y, s.r, { silent: true });
+  }
+  revalidate();
+}
+
+function initAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function tone(freq, dur, type = 'triangle', gain = 0.12, slide = 0) {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), audioCtx.currentTime + dur);
+  g.gain.setValueAtTime(gain, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start();
+  o.stop(audioCtx.currentTime + dur);
+}
+
+function sfxPlace() { tone(190, 0.12, 'square', 0.08); tone(320, 0.08, 'triangle', 0.06); }
+function sfxDemolish() { tone(140, 0.18, 'sawtooth', 0.08, -60); }
+function sfxError() { tone(110, 0.15, 'square', 0.06); }
+function sfxTick() { tone(500, 0.05, 'triangle', 0.05); }
+function sfxRumble() { tone(55, 0.8, 'sawtooth', 0.14, -25); tone(40, 1.0, 'triangle', 0.12); }
+function sfxWind() { tone(300, 1.6, 'sawtooth', 0.03, -180); }
+function sfxWin() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'triangle', 0.1), i * 130)); }
+
+function updateFalling(dt) {
+  for (const p of [...state.pieces]) {
+    if (!p.falling) continue;
+    if (p.fading) {
+      p.fade -= dt * 0.8;
+      p.mesh.material.opacity = Math.max(0, p.fade);
+      if (p.fade <= 0) removePiece(p);
+      continue;
+    }
+    p.vel.y -= 28 * dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.rotation.x += p.ang.x * dt;
+    p.mesh.rotation.y += p.ang.y * dt;
+    p.mesh.rotation.z += p.ang.z * dt;
+    const restY = p.t.h / 2;
+    if (p.mesh.position.y <= restY && p.vel.y < 0) {
+      if (!p.landed && Math.abs(p.vel.y) > 4) {
+        p.landed = true;
+        p.vel.y *= -0.28;
+        p.vel.x *= 0.5;
+        p.vel.z *= 0.5;
+        p.ang.multiplyScalar(0.4);
+        tone(70 + Math.random() * 30, 0.15, 'triangle', 0.07);
+      } else {
+        p.vel.set(0, 0, 0);
+        p.ang.set(0, 0, 0);
+        p.mesh.position.y = restY;
+        p.fading = true;
+        p.mesh.material.transparent = true;
+      }
+    }
+    if (p.mesh.position.y < -40) removePiece(p);
+  }
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = clock ? Math.min(0.05, clock.getDelta()) : 0.016;
+
+  updateFalling(dt);
+  updateWind(dt);
+  rumbleCooldown = Math.max(0, rumbleCooldown - dt);
+
+  for (const c of clouds) {
+    c.position.x += c.userData.speed * dt;
+    if (c.position.x > 260) c.position.x = -260;
+  }
+
+  cam.theta += (cam.tTheta - cam.theta) * Math.min(1, dt * 10);
+  cam.phi += (cam.tPhi - cam.phi) * Math.min(1, dt * 10);
+  cam.radius += (cam.tRadius - cam.radius) * Math.min(1, dt * 10);
+  cam.shake = Math.max(0, cam.shake - dt * 0.3);
+  const sx = cam.shake * (Math.random() - 0.5) * 2;
+  const sy = cam.shake * (Math.random() - 0.5) * 2;
+  camera.position.set(
+    cam.target.x + cam.radius * Math.sin(cam.phi) * Math.sin(cam.theta) + sx,
+    cam.target.y + cam.radius * Math.cos(cam.phi) + sy,
+    cam.target.z + cam.radius * Math.sin(cam.phi) * Math.cos(cam.theta)
+  );
+  camera.lookAt(cam.target);
+
+  if (pointers.size < 2) updateGhost();
+
+  renderer.render(scene, camera);
+}
+
+</script>
+</body>
+</html>
