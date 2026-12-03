@@ -59,6 +59,12 @@
   .objbarFill{ height:100%; background:var(--accent); width:0%; transition:width .3s; }
   #windBadge{ margin-top:8px; font-size:12px; padding:5px 10px; border-radius:8px; text-align:center;
     background:rgba(255,255,255,0.05); color:var(--dim); }
+  #scenarioPanel{ margin-top:10px; font-size:12px; }
+  #scenarioPanel .sTitle{ font-weight:700; color:var(--accent); margin-bottom:4px; }
+  #scenarioPanel .sGoal{ color:var(--text); margin-bottom:4px; }
+  #scenarioPanel .sProg{ color:var(--dim); }
+  #scenarioPanel .sHazard{ color:var(--dim); margin-top:6px; }
+  .modeRow .modeBtn{ padding:7px 4px; font-size:11px; }
   #windBadge.gust{ background:rgba(232,96,90,0.22); color:#ffb4b0; animation: pulse .5s infinite alternate; }
   @keyframes pulse{ from{ opacity:0.75 } to{ opacity:1 } }
 
@@ -106,6 +112,19 @@
   #winStats{ display:flex; justify-content:center; gap:22px; margin-bottom:20px; }
   #winStats div b{ display:block; font-size:20px; }
   #winStats div span{ font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:0.08em; }
+  #scenarioPicker{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
+    background:rgba(5,8,12,0.7); }
+  #scenarioCard{ width:min(600px, 94vw); max-height:88vh; overflow-y:auto; padding:24px 26px; }
+  #scenarioCard h2{ color:var(--accent); font-size:20px; margin-bottom:4px; }
+  #scenarioCard p.sub{ color:var(--dim); font-size:13px; margin-bottom:14px; }
+  .scenarioCard{ border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px;
+    cursor:pointer; background:rgba(255,255,255,0.04); }
+  .scenarioCard:hover{ border-color:var(--accent); background:rgba(255,200,87,0.08); }
+  .scenarioCard h3{ font-size:15px; margin-bottom:6px; }
+  .scenarioCard p{ font-size:12.5px; color:var(--dim); line-height:1.45; }
+  .scenarioCard .sGoal{ font-size:12px; color:var(--accent); margin-top:8px; font-weight:600; }
+  #scenCancel{ margin-top:6px; width:100%; padding:10px; font-size:13px; font-weight:600; border:none; border-radius:10px;
+    background:rgba(255,255,255,0.1); color:var(--text); cursor:pointer; }
   #winBtns{ display:flex; gap:10px; }
   #winBtns button{ flex:1; padding:11px; font-size:14px; font-weight:700; border:none; border-radius:10px; cursor:pointer; }
   #keepBtn{ background:rgba(255,255,255,0.1); color:var(--text); }
@@ -156,8 +175,9 @@
 
 <div id="rightPanel" class="panel">
   <div class="modeRow">
-    <button class="modeBtn active" id="modeFree">Free Build</button>
+    <button class="modeBtn active" id="modeFree">Free</button>
     <button class="modeBtn" id="modeObj">Objective</button>
+    <button class="modeBtn" id="modeScen">Scenarios</button>
   </div>
   <div id="objectives" class="hidden">
     <div class="obj" id="objHeight"><span class="tick">○</span><span>Reach 50 m height</span></div>
@@ -166,6 +186,7 @@
     <div class="obj" id="objBudget"><span class="tick">○</span><span>Build within $1,500 budget</span></div>
   </div>
   <div id="windBadge">Calm skies</div>
+  <div id="scenarioPanel" class="hidden"></div>
 </div>
 
 <div id="toolbar" class="panel"></div>
@@ -198,9 +219,19 @@
       <tr><td>Wheel</td><td>Zoom</td></tr>
       <tr><td>H</td><td>Toggle this help</td></tr>
       <tr><td>T / 🧱 button</td><td>Show or hide the piece bar</td></tr>
+      <tr><td>Scenarios</td><td>Location challenges: tsunamis, weak soil, tight plots</td></tr>
       <tr><td>Touch</td><td>Tap to place · 1 finger orbit · pinch zoom · 2-finger pan</td></tr>
     </table>
     <button id="startBtn">Start Building</button>
+  </div>
+</div>
+
+<div id="scenarioPicker" class="hidden">
+  <div id="scenarioCard" class="panel">
+    <h2>🌍 Choose a Challenge</h2>
+    <p class="sub">Each location brings its own hazard. Your tower must survive it.</p>
+    <div id="scenarioList"></div>
+    <button id="scenCancel">Back</button>
   </div>
 </div>
 
@@ -231,11 +262,31 @@ const PLOT_HALF = 30;
 const GOAL_HEIGHT = 50;
 const OBJECTIVE_BUDGET = 1500;
 const SAVE_KEY = 'pio-construction-save-v1';
+const SCENARIOS = {
+  japan: {
+    name: '🌊 Tokyo Waterfront, Japan',
+    desc: 'Tsunami waves sweep the coast and wash away everything solid in their path. Open structures (columns, beams, trusses, masts) let the water through. Build on open piers above the flood, then tower up.',
+    budget: 2200, goal: 45, plot: 30,
+    goalText: 'Reach 45 m and survive 3 tsunamis',
+  },
+  jeddah: {
+    name: '🏜️ Weak Soil, Jeddah',
+    desc: 'Soft ground cannot bear heavy point loads — slender pieces placed directly on the soil sink and drag your tower down. Spread the load with slabs and foundations first. Tremors will test you.',
+    budget: 1800, goal: 40, plot: 30, soilLimit: 0.5, quake: true,
+    goalText: 'Reach 40 m without sinking',
+  },
+  tight: {
+    name: '🏙️ Tight City Plot',
+    desc: 'A cramped 16×16 m lot hemmed in by neighbours, and the wind never stops. Every metre counts — build tall, build slim, brace well.',
+    budget: 1500, goal: 50, plot: 8, gusts: true,
+    goalText: 'Reach 50 m and survive 2 windstorms',
+  },
+};
 
 const PIECES = [
   { id:'block',   name:'Concrete Block', key:'1', cost:10,  w:2, d:2, h:2,   mass:1.0, color:0x9aa0a6, kind:'box' },
   { id:'slab',    name:'Floor Slab',     key:'2', cost:15,  w:4, d:4, h:0.5, mass:1.6, color:0xc9cfd6, kind:'box' },
-  { id:'column',  name:'Column',         key:'3', cost:12,  w:1, d:1, h:4,   mass:0.6, color:0x8d949c, kind:'cylinder' },
+  { id:'column',  name:'Column',         key:'3', cost:12,  w:1, d:1, h:4,   mass:0.6, color:0x8d949c, kind:'cylinder', open:true },
   { id:'core',    name:'Structural Core',key:'4', cost:30,  w:2, d:2, h:6,   mass:2.2, color:0x6b7076, kind:'box' },
   { id:'glass',   name:'Glass Curtain',  key:'5', cost:18,  w:2, d:2, h:2,   mass:0.5, color:0x8fd4ff, kind:'glass' },
   { id:'rect',    name:'Rectangle Block',key:'6', cost:20,  w:4, d:2, h:2,   mass:1.4, color:0xa8adb3, kind:'box' },
@@ -245,10 +296,10 @@ const PIECES = [
   { id:'pentagon',name:'Pentagon Prism', key:'0', cost:22,  w:2, d:2, h:2,   mass:1.1, color:0x93a0aa, kind:'cylinder', sides:5 },
   { id:'octagon', name:'Octagon Prism',  key:'E', cost:22,  w:2, d:2, h:2,   mass:1.1, color:0x9fabb4, kind:'cylinder', sides:8 },
   { id:'curve',   name:'Curved Spire',   key:'F', cost:35,  w:2, d:2, h:3,   mass:0.6, color:0xe3e7ea, kind:'lathe' },
-  { id:'beam',    name:'Steel Beam',     key:'G', cost:14,  w:6, d:1, h:1,   mass:0.8, color:0xd9a13b, kind:'box' },
-  { id:'brace',   name:'Truss Panel',    key:'V', cost:12,  w:4, d:0.5, h:4,  mass:0.7, color:0xc98a4b, kind:'truss' },
+  { id:'beam',    name:'Steel Beam',     key:'G', cost:14,  w:6, d:1, h:1,   mass:0.8, color:0xd9a13b, kind:'box', open:true },
+  { id:'brace',   name:'Truss Panel',    key:'V', cost:12,  w:4, d:0.5, h:4,  mass:0.7, color:0xc98a4b, kind:'truss', open:true },
   { id:'found',   name:'Foundation',     key:'B', cost:20,  w:4, d:4, h:0.5,  mass:2.5, color:0x7d7468, kind:'box' },
-  { id:'mast',    name:'Mast',           key:'N', cost:20,  w:1, d:1, h:8,   mass:0.9, color:0xb8b0a4, kind:'cylinder', sides:10 },
+  { id:'mast',    name:'Mast',           key:'N', cost:20,  w:1, d:1, h:8,   mass:0.9, color:0xb8b0a4, kind:'cylinder', sides:10, open:true },
 ];
 const PIECE_BY_ID = Object.fromEntries(PIECES.map(p => [p.id, p]));
 
@@ -257,6 +308,15 @@ const state = {
   money: Infinity,
   color: null,
   size: 1,
+  scenario: null,
+  plotHalf: PLOT_HALF,
+  waveCount: 0,
+  waveTimer: 30,
+  waveActive: false,
+  waveHeight: 0,
+  waveX: -110,
+  quakeTimer: 40,
+  gustsSurvived: 0,
   pieces: [],
   tool: 'block',
   demolish: false,
@@ -273,7 +333,7 @@ const state = {
   nextId: 1,
 };
 
-let scene, camera, renderer, raycaster, groundPlane;
+let scene, camera, renderer, raycaster, groundPlane, plotMesh, gridHelper, edgeLines, waveMesh;
 let ghost, ghostOK, ghostBAD, hoveredPiece = null;
 const clouds = [];
 const geoCache = new Map();
@@ -326,26 +386,14 @@ function init() {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const plot = new THREE.Mesh(
-    new THREE.PlaneGeometry(PLOT_HALF * 2 + 4, PLOT_HALF * 2 + 4),
-    new THREE.MeshStandardMaterial({ color: 0x333a44, roughness: 0.95 })
-  );
-  plot.rotation.x = -Math.PI / 2;
-  plot.position.y = 0.02;
-  plot.receiveShadow = true;
-  scene.add(plot);
+  setPlotSize(state.plotHalf);
 
-  const grid = new THREE.GridHelper(PLOT_HALF * 2, PLOT_HALF * 2, 0x5a6472, 0x47505c);
-  grid.position.y = 0.04;
-  scene.add(grid);
-
-  const edge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.PlaneGeometry(PLOT_HALF * 2 + 4, PLOT_HALF * 2 + 4)),
-    new THREE.LineBasicMaterial({ color: 0xffc857 })
+  waveMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(3, 1, 200),
+    new THREE.MeshStandardMaterial({ color: 0x2f8fc9, transparent: true, opacity: 0.55, roughness: 0.2 })
   );
-  edge.rotation.x = -Math.PI / 2;
-  edge.position.y = 0.06;
-  scene.add(edge);
+  waveMesh.visible = false;
+  scene.add(waveMesh);
 
   for (let i = 0; i < 7; i++) {
     const cloud = new THREE.Group();
@@ -377,6 +425,31 @@ function init() {
   loadSave();
   updateModeUI();
   updateHUD();
+}
+
+function setPlotSize(half) {
+  state.plotHalf = half;
+  if (plotMesh) { scene.remove(plotMesh); plotMesh.material.dispose(); plotMesh.geometry.dispose(); }
+  if (gridHelper) { scene.remove(gridHelper); gridHelper.geometry.dispose(); gridHelper.material.dispose(); }
+  if (edgeLines) { scene.remove(edgeLines); edgeLines.geometry.dispose(); edgeLines.material.dispose(); }
+  plotMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(half * 2 + 4, half * 2 + 4),
+    new THREE.MeshStandardMaterial({ color: 0x333a44, roughness: 0.95 })
+  );
+  plotMesh.rotation.x = -Math.PI / 2;
+  plotMesh.position.y = 0.02;
+  plotMesh.receiveShadow = true;
+  scene.add(plotMesh);
+  gridHelper = new THREE.GridHelper(half * 2, half * 2, 0x5a6472, 0x47505c);
+  gridHelper.position.y = 0.04;
+  scene.add(gridHelper);
+  edgeLines = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.PlaneGeometry(half * 2 + 4, half * 2 + 4)),
+    new THREE.LineBasicMaterial({ color: 0xffc857 })
+  );
+  edgeLines.rotation.x = -Math.PI / 2;
+  edgeLines.position.y = 0.06;
+  scene.add(edgeLines);
 }
 
 function getGeometry(t, pw, pd, hs, rot) {
@@ -429,6 +502,7 @@ function addPiece(typeId, cx, cz, bottomY, rot, { silent = false, color = null, 
   mesh.position.set(cx + pw / 2, bottomY + hs / 2, cz + pd / 2);
   scene.add(mesh);
   const p = { id: state.nextId++, type: typeId, t, cx, cz, pw, pd, hs, scale, y: bottomY, rot, mesh, color,
+              mass: t.mass * (pw / t.w) * (pd / t.d) * (hs / t.h),
               falling: false, landed: false, fading: false, fade: 1, sup: 1,
               vel: new THREE.Vector3(), ang: new THREE.Vector3() };
   state.pieces.push(p);
@@ -483,7 +557,8 @@ function placementValid(typeId, cx, cz, bottomY, rot, scale = 1) {
   const pw = (rot % 2 ? t.d : t.w) * scale;
   const pd = (rot % 2 ? t.w : t.d) * scale;
   const hs = t.h * scale;
-  if (cx < -PLOT_HALF || cz < -PLOT_HALF || cx + pw > PLOT_HALF || cz + pd > PLOT_HALF) return { ok: false, why: 'Outside the plot' };
+  const H = state.plotHalf;
+  if (cx < -H || cz < -H || cx + pw > H || cz + pd > H) return { ok: false, why: 'Outside the plot' };
   const probe = { cx, cz, pw, pd, y: bottomY, hs };
   for (const q of state.pieces) {
     if (q.falling) continue;
@@ -500,6 +575,8 @@ function placementValid(typeId, cx, cz, bottomY, rot, scale = 1) {
   }
   return { ok: true };
 }
+
+function hasBudget() { return state.mode !== 'free'; }
 
 function revalidate() {
   const alive = state.pieces.filter(p => !p.falling).sort((a, b) => a.y - b.y);
@@ -520,8 +597,20 @@ function revalidate() {
     }
   }
   if (collapsed) { toast('💥 Part of your tower collapsed!', 'bad'); sfxRumble(); }
+  if (state.mode === 'scenario' && state.scenario === 'jeddah') checkSoil();
   computeStats();
   save();
+}
+
+function checkSoil() {
+  const limit = SCENARIOS.jeddah.soilLimit;
+  let sank = 0;
+  for (const p of state.pieces) {
+    if (p.falling || p.y >= 0.05) continue;
+    const pressure = p.mass / (p.pw * p.pd);
+    if (pressure > limit) { startFall(p); sank++; }
+  }
+  if (sank) { toast('🏜️ Sank into the soft soil! Spread the load with slabs or foundations.', 'bad'); sfxRumble(); computeStats(); }
 }
 
 function computeStats() {
@@ -562,7 +651,7 @@ function placeAction() {
   const t = PIECE_BY_ID[state.tool];
   if (state.mode === 'objective' && state.money < t.cost) { sfxError(); toast('Not enough budget', 'bad'); return; }
   const p = addPiece(state.tool, g.userData.cx, g.userData.cz, g.userData.bottomY, state.rot, { color: state.color, scale: state.size });
-  if (state.mode === 'objective') state.money -= pieceCost(t, state.size);
+  if (hasBudget()) state.money -= pieceCost(t, state.size);
   state.undoStack.push(p.id);
   if (state.undoStack.length > 100) state.undoStack.shift();
   hoveredPiece = null;
@@ -574,7 +663,7 @@ function placeAction() {
 function demolishAction(piece) {
   if (!piece) return;
   const refund = Math.round(pieceCost(PIECE_BY_ID[piece.type], piece.scale) * 0.5);
-  if (state.mode === 'objective') state.money = Math.min(OBJECTIVE_BUDGET, state.money + refund);
+  if (hasBudget()) state.money += refund;
   removePiece(piece);
   hoveredPiece = null;
   sfxDemolish();
@@ -645,8 +734,8 @@ function panBy(dx, dy) {
   const right = new THREE.Vector3().subVectors(camera.position, cam.target).cross(camera.up).normalize();
   const fwd = new THREE.Vector3().subVectors(cam.target, camera.position).setY(0).normalize();
   cam.target.addScaledVector(right, -dx * scale).addScaledVector(fwd, -dy * scale);
-  cam.target.x = THREE.MathUtils.clamp(cam.target.x, -PLOT_HALF, PLOT_HALF);
-  cam.target.z = THREE.MathUtils.clamp(cam.target.z, -PLOT_HALF, PLOT_HALF);
+  cam.target.x = THREE.MathUtils.clamp(cam.target.x, -state.plotHalf, state.plotHalf);
+  cam.target.z = THREE.MathUtils.clamp(cam.target.z, -state.plotHalf, state.plotHalf);
 }
 
 function setHovered(p) {
@@ -757,6 +846,9 @@ function bindInput() {
   });
   document.getElementById('modeFree').addEventListener('click', () => setMode('free'));
   document.getElementById('modeObj').addEventListener('click', () => setMode('objective'));
+  document.getElementById('modeScen').addEventListener('click', () => setMode('scenario'));
+  document.getElementById('scenCancel').addEventListener('click', () =>
+    document.getElementById('scenarioPicker').classList.add('hidden'));
   document.getElementById('keepBtn').addEventListener('click', () =>
     document.getElementById('win').style.display = 'none');
   document.getElementById('newBtn').addEventListener('click', () => newTower());
@@ -792,14 +884,20 @@ function toggleDemolish() {
 }
 
 function setMode(m) {
+  if (m === 'scenario') { openScenarioPicker(); return; }
   state.mode = m;
+  state.scenario = null;
   if (m === 'objective') {
+    state.plotHalf = PLOT_HALF;
+    setPlotSize(PLOT_HALF);
     state.money = OBJECTIVE_BUDGET;
     state.windCooldown = 15;
     state.windstormSurvived = false;
     state.won = false;
     toast('🎯 Objective mode: reach 50 m and survive the wind!', 'gold');
   } else {
+    state.plotHalf = PLOT_HALF;
+    setPlotSize(PLOT_HALF);
     state.money = Infinity;
     toast('🛠️ Free build: unlimited budget, calm skies');
   }
@@ -808,10 +906,71 @@ function setMode(m) {
   save();
 }
 
+function openScenarioPicker() {
+  const box = document.getElementById('scenarioList');
+  box.innerHTML = '';
+  for (const [key, s] of Object.entries(SCENARIOS)) {
+    const card = document.createElement('div');
+    card.className = 'scenarioCard';
+    card.innerHTML = `<h3>${s.name}</h3><p>${s.desc}</p>
+      <div class="sGoal">🎯 ${s.goalText} · Budget $${s.budget}</div>`;
+    card.addEventListener('click', () => startScenario(key));
+    box.appendChild(card);
+  }
+  document.getElementById('scenarioPicker').classList.remove('hidden');
+}
+
+function startScenario(key) {
+  const s = SCENARIOS[key];
+  state.mode = 'scenario';
+  state.scenario = key;
+  document.getElementById('scenarioPicker').classList.add('hidden');
+  setPlotSize(s.plot);
+  state.money = s.budget;
+  state.windstormSurvived = false;
+  state.won = false;
+  state.waveCount = 0;
+  state.waveTimer = 30;
+  state.waveActive = false;
+  waveMesh.visible = false;
+  state.quakeTimer = 40;
+  state.gustsSurvived = 0;
+  state.windCooldown = 12;
+  for (const p of [...state.pieces]) removePiece(p);
+  state.undoStack = [];
+  state.height = 0;
+  state.stability = 100;
+  state.startTime = performance.now();
+  cam.target.set(0, 8, 0);
+  cam.tRadius = s.plot < 12 ? 34 : 58;
+  toast(`${s.name} — ${s.goalText}`, 'gold');
+  updateModeUI();
+  updateHUD();
+  save();
+}
+
+function updateScenarioPanel() {
+  const panel = document.getElementById('scenarioPanel');
+  if (state.mode !== 'scenario' || !state.scenario) { panel.classList.add('hidden'); return; }
+  const s = SCENARIOS[state.scenario];
+  panel.classList.remove('hidden');
+  let hazard;
+  if (state.scenario === 'japan') hazard = `🌊 Tsunamis survived: ${state.waveCount} / 3`;
+  else if (state.scenario === 'jeddah') hazard = '🏜️ Spread loads with slabs & foundations';
+  else hazard = `🌬️ Storms survived: ${state.gustsSurvived} / 2`;
+  panel.innerHTML = `<div class="sTitle">${s.name}</div>
+    <div class="sGoal">${s.goalText}</div>
+    <div class="sProg">Height: ${state.height.toFixed(1)} / ${s.goal} m</div>
+    <div class="objbar" style="margin-left:0"><div class="objbarFill" style="width:${Math.min(100, state.height / s.goal * 100)}%"></div></div>
+    <div class="sHazard">${hazard}</div>`;
+}
+
 function updateModeUI() {
   document.getElementById('modeFree').classList.toggle('active', state.mode === 'free');
   document.getElementById('modeObj').classList.toggle('active', state.mode === 'objective');
+  document.getElementById('modeScen').classList.toggle('active', state.mode === 'scenario');
   document.getElementById('objectives').classList.toggle('hidden', state.mode !== 'objective');
+  updateScenarioPanel();
 }
 
 function buildToolbar() {
@@ -843,7 +1002,7 @@ function refreshToolbar() {
     b.classList.toggle('active', tool ? (!state.demolish && state.tool === tool) : state.demolish);
     if (tool) {
       const t = PIECE_BY_ID[tool];
-      b.querySelector('.tcost').textContent = state.mode === 'objective'
+      b.querySelector('.tcost').textContent = hasBudget()
         ? '$' + pieceCost(t, state.size) : 'free';
     }
   });
@@ -852,7 +1011,7 @@ function refreshToolbar() {
 function updateHUD() {
   document.getElementById('hHeight').textContent = state.height.toFixed(1) + ' m';
   document.getElementById('hPieces').textContent = state.pieces.filter(p => !p.falling).length;
-  document.getElementById('hMoney').textContent = state.mode === 'objective'
+  document.getElementById('hMoney').textContent = hasBudget()
     ? '$' + Math.max(0, Math.floor(state.money)) : '∞';
   const s = state.stability;
   document.getElementById('stabilityVal').textContent = s + '%';
@@ -868,7 +1027,8 @@ function updateHUD() {
   os.classList.toggle('done', state.windstormSurvived);
   os.querySelector('.tick').textContent = state.windstormSurvived ? '✓' : '○';
   const ob = document.getElementById('objBudget');
-  ob.classList.toggle('done', state.mode === 'objective');
+  ob.classList.toggle('done', hasBudget());
+  updateScenarioPanel();
   refreshToolbar();
 }
 
@@ -884,23 +1044,22 @@ function toast(msg, cls = '') {
 }
 
 function updateWind(dt) {
-  if (state.mode !== 'objective') {
-    setWindBadge('Calm skies', false);
-    return;
-  }
+  if (state.mode === 'free') { setWindBadge('Calm skies', false); return; }
+  if (state.mode === 'objective') { updateGusts(dt, 20, 0.5, () => { state.windstormSurvived = true; toast('Weathered the storm!', 'good'); }); return; }
+  if (state.scenario === 'japan') updateTsunami(dt);
+  else if (state.scenario === 'jeddah') updateQuakes(dt);
+  else if (state.scenario === 'tight') updateGusts(dt, 10, 0.6, () => { state.gustsSurvived++; toast(`Storm ${state.gustsSurvived} weathered!`, 'good'); updateHUD(); checkWin(); });
+}
+
+function updateGusts(dt, surviveHeight, supLimit, onSurvive) {
   if (state.gustActive) {
     state.gustTimer -= dt;
     cam.shake = Math.max(cam.shake, 0.12);
     setWindBadge('🌬️ WINDSTORM — hold on!', true);
     if (state.gustTimer <= 0) {
       state.gustActive = false;
-      state.windCooldown = 24 + Math.random() * 16;
-      if (state.height >= 20) {
-        state.windstormSurvived = true;
-        toast('Weathered the storm!', 'good');
-        updateHUD();
-        checkWin();
-      }
+      state.windCooldown = state.mode === 'objective' ? 24 + Math.random() * 16 : 16 + Math.random() * 8;
+      if (state.height >= surviveHeight) { onSurvive(); updateHUD(); checkWin(); }
     }
   } else {
     state.windCooldown -= dt;
@@ -911,11 +1070,68 @@ function updateWind(dt) {
       sfxWind();
       let lost = 0;
       for (const p of state.pieces) {
-        if (!p.falling && p.y > 6 && p.sup < 0.5 && Math.random() < 0.8) { startFall(p); lost++; }
+        if (!p.falling && p.y > 6 && p.sup < supLimit && Math.random() < 0.8) { startFall(p); lost++; }
       }
       if (lost) { toast('🌬️ The storm tore off weakly supported sections!', 'bad'); sfxRumble(); revalidate(); }
     }
   }
+}
+
+function updateTsunami(dt) {
+  if (state.waveActive) {
+    state.waveX += 55 * dt;
+    waveMesh.position.set(state.waveX, state.waveHeight / 2, 0);
+    waveMesh.scale.y = state.waveHeight;
+    let lost = 0;
+    for (const p of state.pieces) {
+      if (p.falling || p.t.open || p.y >= state.waveHeight) continue;
+      if (Math.abs(p.mesh.position.x - state.waveX) < 2.5) {
+        startFall(p);
+        p.vel.set(26, 2, (Math.random() - 0.5) * 4);
+        lost++;
+      }
+    }
+    if (lost) { sfxRumble(); revalidate(); }
+    if (state.waveX > 130) {
+      state.waveActive = false;
+      waveMesh.visible = false;
+      state.waveCount++;
+      state.waveTimer = 32;
+      toast(`🌊 Tsunami ${state.waveCount} of 3 survived!`, 'good');
+      updateHUD();
+      checkWin();
+    }
+  } else {
+    state.waveTimer -= dt;
+    setWindBadge(`🌊 Tsunami in ${Math.ceil(state.waveTimer)}s`, false);
+    if (state.waveTimer <= 0) {
+      state.waveActive = true;
+      state.waveX = -110;
+      state.waveHeight = 4 + state.waveCount * 3;
+      waveMesh.visible = true;
+      sfxWind();
+      cam.shake = Math.max(cam.shake, 0.2);
+      toast(`🌊 TSUNAMI! A ${state.waveHeight} m wave — solid pieces below it wash away!`, 'bad');
+    }
+  }
+}
+
+function updateQuakes(dt) {
+  state.quakeTimer -= dt;
+  if (state.quakeTimer > 0) {
+    setWindBadge(`Next tremor in ${Math.ceil(state.quakeTimer)}s`, false);
+    return;
+  }
+  state.quakeTimer = 40 + Math.random() * 15;
+  cam.shake = Math.max(cam.shake, 0.35);
+  sfxRumble();
+  let lost = 0;
+  for (const p of state.pieces) {
+    if (!p.falling && p.y > 4 && p.sup < 0.5 && Math.random() < 0.7) { startFall(p); lost++; }
+  }
+  if (lost) { toast('Earth tremor! Weakly supported sections shook loose.', 'bad'); revalidate(); }
+  updateHUD();
+  checkWin();
 }
 
 function setWindBadge(text, gust) {
@@ -925,38 +1141,60 @@ function setWindBadge(text, gust) {
 }
 
 function checkWin() {
+  if (state.won) return;
+  if (state.mode === 'scenario' && state.scenario) {
+    const s = SCENARIOS[state.scenario];
+    const ok = state.height >= s.goal &&
+      (state.scenario === 'japan' ? state.waveCount >= 3 :
+       state.scenario === 'tight' ? state.gustsSurvived >= 2 : true);
+    if (ok) { showWin(s.name); }
+    return;
+  }
   if (state.mode !== 'objective' || state.won) return;
   if (state.height >= GOAL_HEIGHT && state.windstormSurvived) {
-    state.won = true;
-    document.getElementById('wHeight').textContent = state.height.toFixed(1) + ' m';
-    document.getElementById('wPieces').textContent = state.pieces.filter(p => !p.falling).length;
-    document.getElementById('wMoney').textContent = '$' + Math.max(0, Math.floor(state.money));
-    document.getElementById('win').style.display = 'flex';
-    sfxWin();
+    showWin('🏆 Tower Complete!');
   }
+}
+
+function showWin(title) {
+  if (state.won) return;
+  state.won = true;
+  document.querySelector('#winCard h2').textContent = title;
+  document.getElementById('wHeight').textContent = state.height.toFixed(1) + ' m';
+  document.getElementById('wPieces').textContent = state.pieces.filter(p => !p.falling).length;
+  document.getElementById('wMoney').textContent = hasBudget()
+    ? '$' + Math.max(0, Math.floor(state.money)) : '∞';
+  document.getElementById('win').style.display = 'flex';
+  sfxWin();
 }
 
 function newTower() {
   for (const p of [...state.pieces]) removePiece(p);
   state.undoStack = [];
-  state.money = state.mode === 'objective' ? OBJECTIVE_BUDGET : Infinity;
-  state.windstormSurvived = false;
-  state.won = false;
-  state.windCooldown = 15;
-  state.height = 0;
-  state.stability = 100;
-  state.startTime = performance.now();
-  document.getElementById('win').style.display = 'none';
-  hoveredPiece = null;
-  revalidate();
-  updateHUD();
+  if (state.mode === 'scenario' && state.scenario) startScenario(state.scenario);
+  else {
+    state.money = state.mode === 'objective' ? OBJECTIVE_BUDGET : Infinity;
+    state.windstormSurvived = false;
+    state.won = false;
+    state.windCooldown = 15;
+    state.height = 0;
+    state.stability = 100;
+    state.startTime = performance.now();
+    document.getElementById('win').style.display = 'none';
+    hoveredPiece = null;
+    revalidate();
+    updateHUD();
+  }
 }
 
 function save() {
   const data = {
     mode: state.mode,
+    scenario: state.scenario,
     money: state.money === Infinity ? null : state.money,
     survived: state.windstormSurvived,
+    waveCount: state.waveCount,
+    gustsSurvived: state.gustsSurvived,
     pieces: state.pieces.filter(p => !p.falling).map(p => ({ t: p.type, cx: p.cx, cz: p.cz, y: p.y, r: p.rot, c: p.color, s: p.scale })),
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
@@ -966,8 +1204,18 @@ function loadSave() {
   let data;
   try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return; }
   if (!data || !Array.isArray(data.pieces)) return;
-  state.mode = data.mode === 'objective' ? 'objective' : 'free';
-  state.money = state.mode === 'objective' ? (typeof data.money === 'number' ? data.money : OBJECTIVE_BUDGET) : Infinity;
+  state.mode = data.mode === 'objective' ? 'objective' : data.mode === 'scenario' ? 'scenario' : 'free';
+  if (state.mode === 'scenario' && data.scenario && SCENARIOS[data.scenario]) {
+    state.scenario = data.scenario;
+    const s = SCENARIOS[data.scenario];
+    state.money = typeof data.money === 'number' ? data.money : s.budget;
+    setPlotSize(s.plot);
+    state.waveCount = data.waveCount ?? 0;
+    state.gustsSurvived = data.gustsSurvived ?? 0;
+  } else {
+    state.scenario = null;
+    state.money = state.mode === 'objective' ? (typeof data.money === 'number' ? data.money : OBJECTIVE_BUDGET) : Infinity;
+  }
   state.windstormSurvived = !!data.survived;
   for (const s of data.pieces) {
     if (PIECE_BY_ID[s.t]) addPiece(s.t, s.cx, s.cz, s.y, s.r, { silent: true, color: s.c ?? null, scale: s.s ?? 1 });
