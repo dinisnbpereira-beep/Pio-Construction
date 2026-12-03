@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Pio Construction — 3D Skyscraper Builder</title>
+<link rel="icon" type="image/png" href="logo.png">
 <style>
   :root{
     --panel: rgba(14,18,26,0.78);
@@ -24,6 +25,7 @@
 
   #hud{ position:fixed; top:14px; left:14px; padding:12px 16px; min-width:210px; z-index:10; }
   #hud h1{ font-size:14px; letter-spacing:0.14em; text-transform:uppercase; color:var(--accent); margin-bottom:8px; }
+  #hud .hudLogo{ display:block; height:44px; margin-bottom:8px; }
   .stat{ display:flex; justify-content:space-between; gap:16px; font-size:13px; padding:2px 0; }
   .stat b{ font-variant-numeric: tabular-nums; }
   #stabilityWrap{ margin-top:8px; }
@@ -120,6 +122,8 @@
     background:rgba(5,8,12,0.6); }
   #helpCard{ width:min(560px, 92vw); padding:26px 30px; }
   #helpCard h2{ color:var(--accent); font-size:20px; margin-bottom:4px; }
+  #coverLogo{ display:block; width:min(300px, 72vw); margin:0 auto 4px;
+    filter: drop-shadow(0 10px 24px rgba(0,0,0,0.45)); }
   #helpCard p.sub{ color:var(--dim); font-size:13px; margin-bottom:16px; }
   #helpCard table{ width:100%; border-collapse:collapse; font-size:13px; }
   #helpCard td{ padding:5px 4px; border-bottom:1px solid var(--line); }
@@ -175,7 +179,7 @@
 </head>
 <body>
 <div id="hud" class="panel">
-  <h1>Pio Construction</h1>
+  <img class="hudLogo" src="logo.png" alt="Pio Construction">
   <div class="stat"><span>Height</span><b id="hHeight">0 m</b></div>
   <div class="stat"><span>Pieces</span><b id="hPieces">0</b></div>
   <div class="stat"><span>Budget</span><b id="hMoney">∞</b></div>
@@ -228,7 +232,7 @@
 
 <div id="help">
   <div id="helpCard" class="panel">
-    <h2>🏗️ Pio Construction</h2>
+    <img id="coverLogo" src="logo.png" alt="Pio Construction logo">
     <p class="sub">Build a skyscraper from blocks, slabs, columns, cores, glass and spires. Keep it supported — anything without footing comes crashing down.</p>
     <table>
       <tr><td>Left click</td><td>Place selected piece (or demolish)</td></tr>

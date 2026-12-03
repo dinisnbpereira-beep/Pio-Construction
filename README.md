@@ -1,5 +1,7 @@
 # 🏗️ Pio Construction
 
+<p align="center"><img src="logo.png" alt="Pio Construction logo" width="320"></p>
+
 A 3D skyscraper-building game that runs entirely in your browser. Build towers from concrete blocks, floor slabs, columns, structural cores, glass curtains, and spire caps — then keep them standing.
 
 ## Play
