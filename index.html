@@ -30,6 +30,9 @@
   #stabilityLabel{ font-size:11px; color:var(--dim); display:flex; justify-content:space-between; }
   #stabilityBar{ height:8px; border-radius:6px; background:rgba(255,255,255,0.08); margin-top:4px; overflow:hidden; }
   #stabilityFill{ height:100%; width:100%; border-radius:6px; background:var(--good); transition: width .25s, background .25s; }
+  #hud, #rightPanel, #toolbar, #hint{ transition:opacity .25s; }
+  body.dragging #hud, body.dragging #rightPanel, body.dragging #toolbar, body.dragging #hint{
+    opacity:0; pointer-events:none; }
   #colorRow{ display:flex; align-items:center; gap:8px; margin-top:10px; font-size:12.5px; }
   #colorRow span{ color:var(--dim); }
   #colorPick{ width:34px; height:24px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; }
@@ -177,7 +180,7 @@
     <p class="sub">Build a skyscraper from blocks, slabs, columns, cores, glass and spires. Keep it supported — anything without footing comes crashing down.</p>
     <table>
       <tr><td>Left click</td><td>Place selected piece (or demolish)</td></tr>
-      <tr><td>1–9, 0, Q, E, F</td><td>Select piece type</td></tr>
+      <tr><td>1–9, 0, Q, E, F, G, V, B, N</td><td>Select piece type</td></tr>
       <tr><td>Colour picker</td><td>Choose the colour of newly placed pieces</td></tr>
       <tr><td>Size − / +</td><td>Make pieces bigger or smaller (0.5× – 3×)</td></tr>
       <tr><td>[ / ]</td><td>Shrink / grow pieces</td></tr>
@@ -234,6 +237,10 @@ const PIECES = [
   { id:'pentagon',name:'Pentagon Prism', key:'0', cost:22,  w:2, d:2, h:2,   mass:1.1, color:0x93a0aa, kind:'cylinder', sides:5 },
   { id:'octagon', name:'Octagon Prism',  key:'E', cost:22,  w:2, d:2, h:2,   mass:1.1, color:0x9fabb4, kind:'cylinder', sides:8 },
   { id:'curve',   name:'Curved Spire',   key:'F', cost:35,  w:2, d:2, h:3,   mass:0.6, color:0xe3e7ea, kind:'lathe' },
+  { id:'beam',    name:'Steel Beam',     key:'G', cost:14,  w:6, d:1, h:1,   mass:0.8, color:0xd9a13b, kind:'box' },
+  { id:'brace',   name:'Truss Panel',    key:'V', cost:12,  w:4, d:0.5, h:4,  mass:0.7, color:0xc98a4b, kind:'truss' },
+  { id:'found',   name:'Foundation',     key:'B', cost:20,  w:4, d:4, h:0.5,  mass:2.5, color:0x7d7468, kind:'box' },
+  { id:'mast',    name:'Mast',           key:'N', cost:20,  w:1, d:1, h:8,   mass:0.9, color:0xb8b0a4, kind:'cylinder', sides:10 },
 ];
 const PIECE_BY_ID = Object.fromEntries(PIECES.map(p => [p.id, p]));
 
@@ -368,7 +375,7 @@ function getGeometry(t, pw, pd, hs, rot) {
   const key = `${t.id}_${pw}x${pd}x${hs}_${rot}`;
   if (geoCache.has(key)) return geoCache.get(key);
   let g;
-  if (t.kind === 'box' || t.kind === 'glass') g = new THREE.BoxGeometry(pw, hs, pd);
+  if (t.kind === 'box' || t.kind === 'glass' || t.kind === 'truss') g = new THREE.BoxGeometry(pw, hs, pd);
   else if (t.kind === 'cylinder') {
     const sides = t.sides || 24;
     const r = (Math.min(pw, pd) / 2) / Math.cos(Math.PI / sides);
@@ -405,6 +412,10 @@ function addPiece(typeId, cx, cz, bottomY, rot, { silent = false, color = null, 
   const pd = (rot % 2 ? t.w : t.d) * scale;
   const hs = t.h * scale;
   const mesh = new THREE.Mesh(getGeometry(t, pw, pd, hs, rot), makeMaterial(t, color));
+  if (t.kind === 'truss') {
+    const wire = new THREE.LineSegments(new THREE.WireframeGeometry(mesh.geometry), trussWireMat());
+    mesh.add(wire);
+  }
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.position.set(cx + pw / 2, bottomY + hs / 2, cz + pd / 2);
@@ -417,9 +428,16 @@ function addPiece(typeId, cx, cz, bottomY, rot, { silent = false, color = null, 
   return p;
 }
 
+let _trussWireMat = null;
+function trussWireMat() {
+  if (!_trussWireMat) _trussWireMat = new THREE.LineBasicMaterial({ color: 0x54402a, transparent: true, opacity: 0.65 });
+  return _trussWireMat;
+}
+
 function removePiece(p) {
   scene.remove(p.mesh);
   p.mesh.material.dispose();
+  p.mesh.traverse(o => { if (o.isLineSegments && o.geometry) o.geometry.dispose(); });
   const i = state.pieces.indexOf(p);
   if (i >= 0) state.pieces.splice(i, 1);
 }
@@ -465,8 +483,12 @@ function placementValid(typeId, cx, cz, bottomY, rot, scale = 1) {
       return { ok: false, why: 'Blocked by another piece' };
   }
   if (bottomY > 0.05) {
-    const frac = supportFrac(probe, state.pieces.filter(q => !q.falling));
-    if (frac < 0.25) return { ok: false, why: 'Not enough support below' };
+    let contact = 0;
+    for (const q of state.pieces) {
+      if (q.falling || Math.abs(q.y + q.hs - bottomY) > 0.06) continue;
+      contact = Math.max(contact, overlapXZ(probe, q));
+    }
+    if (contact < 1) return { ok: false, why: 'Needs solid contact below' };
   }
   return { ok: true };
 }
@@ -483,7 +505,7 @@ function revalidate() {
       let best = 0;
       for (const q of sups) best = Math.max(best, overlapXZ(p, q));
       p.sup = best / (p.pw * p.pd);
-      if (p.sup < 0.22) { startFall(p); collapsed = true; }
+      if (best < 0.35) { startFall(p); collapsed = true; }
     } else {
       startFall(p);
       collapsed = true;
@@ -653,6 +675,7 @@ function bindInput() {
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.moved += Math.abs(dx) + Math.abs(dy);
     p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size >= 2 || p.moved > 6) document.body.classList.add('dragging');
     if (pointers.size >= 2 && pinch) {
       const [a, b] = [...pointers.values()];
       const dist = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y));
@@ -672,6 +695,7 @@ function bindInput() {
     const p = pointers.get(e.pointerId);
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0) document.body.classList.remove('dragging');
     if (!p || e.type !== 'pointerup') return;
     if (p.moved < 8 && !p.pan && p.button === 0) {
       updateGhost();
