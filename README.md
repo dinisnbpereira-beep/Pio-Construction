@@ -10,6 +10,7 @@ Open `index.html` in any modern browser (needs internet once, for the Three.js C
 
 - **12 structural piece types** — blocks, floor slabs, columns, cores, glass, rectangles, triangle pyramids, pyramids, hexagon/pentagon/octagon prisms, and a curved spire, each with real footprints, heights, and mass
 - **Colour picker** — paint newly placed pieces any colour, or reset to defaults
+- **Size control** — scale any piece from 0.5× to 3× (cost scales with volume)
 - **Structural simulation** — every piece needs support beneath it; cantilever too far and weak sections collapse with physics
 - **Stability meter** — aspect ratio + overhang analysis, live as you build
 - **Free Build mode** — unlimited budget, calm skies
@@ -24,6 +25,7 @@ Open `index.html` in any modern browser (needs internet once, for the Three.js C
 | Left click | Place / demolish |
 | 1–9, 0, Q, E, F | Select piece |
 | R | Rotate piece |
+| [ / ] or Size − / + | Shrink / grow pieces (0.5× – 3×) |
 | X | Demolish tool |
 | U / Ctrl+Z | Undo |
 | Left-drag / Middle-drag | Orbit / pan |

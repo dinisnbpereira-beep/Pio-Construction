@@ -33,8 +33,9 @@
   #colorRow{ display:flex; align-items:center; gap:8px; margin-top:10px; font-size:12.5px; }
   #colorRow span{ color:var(--dim); }
   #colorPick{ width:34px; height:24px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; }
-  #colorReset{ width:26px; height:24px; border:1px solid var(--line); border-radius:6px; background:rgba(255,255,255,0.05);
+  #colorReset, #sizeDown, #sizeUp{ width:26px; height:24px; border:1px solid var(--line); border-radius:6px; background:rgba(255,255,255,0.05);
     color:var(--dim); cursor:pointer; font-size:13px; }
+  #sizeVal{ min-width:32px; text-align:center; font-size:13px; }
   #colorReset:hover{ color:var(--text); }
 
   #rightPanel{ position:fixed; top:14px; right:14px; width:250px; padding:12px 14px; z-index:10; }
@@ -137,6 +138,12 @@
     <input type="color" id="colorPick" value="#9aa0a6">
     <button id="colorReset" title="Back to default colours">↺</button>
   </div>
+  <div id="colorRow">
+    <span>Size</span>
+    <button id="sizeDown" title="Smaller">−</button>
+    <b id="sizeVal">1×</b>
+    <button id="sizeUp" title="Bigger">+</button>
+  </div>
 </div>
 
 <div id="rightPanel" class="panel">
@@ -172,6 +179,8 @@
       <tr><td>Left click</td><td>Place selected piece (or demolish)</td></tr>
       <tr><td>1–9, 0, Q, E, F</td><td>Select piece type</td></tr>
       <tr><td>Colour picker</td><td>Choose the colour of newly placed pieces</td></tr>
+      <tr><td>Size − / +</td><td>Make pieces bigger or smaller (0.5× – 3×)</td></tr>
+      <tr><td>[ / ]</td><td>Shrink / grow pieces</td></tr>
       <tr><td>R</td><td>Rotate piece 90°</td></tr>
       <tr><td>X</td><td>Demolish tool (50% refund)</td></tr>
       <tr><td>U</td><td>Undo last placement</td></tr>
@@ -232,6 +241,7 @@ const state = {
   mode: 'free',
   money: Infinity,
   color: null,
+  size: 1,
   pieces: [],
   tool: 'block',
   demolish: false,
@@ -354,24 +364,25 @@ function init() {
   updateHUD();
 }
 
-function getGeometry(t, pw, pd, rot) {
-  const key = `${t.id}_${rot}`;
+function getGeometry(t, pw, pd, hs, rot) {
+  const key = `${t.id}_${pw}x${pd}x${hs}_${rot}`;
   if (geoCache.has(key)) return geoCache.get(key);
   let g;
-  if (t.kind === 'box' || t.kind === 'glass') g = new THREE.BoxGeometry(pw, t.h, pd);
+  if (t.kind === 'box' || t.kind === 'glass') g = new THREE.BoxGeometry(pw, hs, pd);
   else if (t.kind === 'cylinder') {
-    const r = (Math.min(pw, pd) / 2) / Math.cos(Math.PI / t.sides);
-    g = new THREE.CylinderGeometry(r, r, t.h, t.sides);
+    const sides = t.sides || 24;
+    const r = (Math.min(pw, pd) / 2) / Math.cos(Math.PI / sides);
+    g = new THREE.CylinderGeometry(r, r, hs, sides);
   } else if (t.kind === 'cone') {
     const r = (Math.max(pw, pd) / 2) / Math.cos(Math.PI / t.sides);
-    g = new THREE.ConeGeometry(r, t.h, t.sides);
+    g = new THREE.ConeGeometry(r, hs, t.sides);
     if (t.sides === 4) g.rotateY(Math.PI / 4);
     if (t.sides === 3) g.rotateY(Math.PI / 6);
   } else {
     const pts = [];
     for (let i = 0; i <= 10; i++) {
       const s = i / 10;
-      pts.push(new THREE.Vector2(Math.max(0.03, 0.95 * Math.pow(1 - s, 1.4)), s * t.h));
+      pts.push(new THREE.Vector2(Math.max(0.03, 0.95 * Math.pow(1 - s, 1.4)), s * hs));
     }
     g = new THREE.LatheGeometry(pts, 24);
   }
@@ -388,16 +399,17 @@ function makeMaterial(t, customColor) {
   return new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0.05 });
 }
 
-function addPiece(typeId, cx, cz, bottomY, rot, { silent = false, color = null } = {}) {
+function addPiece(typeId, cx, cz, bottomY, rot, { silent = false, color = null, scale = 1 } = {}) {
   const t = PIECE_BY_ID[typeId];
-  const pw = rot % 2 ? t.d : t.w;
-  const pd = rot % 2 ? t.w : t.d;
-  const mesh = new THREE.Mesh(getGeometry(t, pw, pd, rot), makeMaterial(t, color));
+  const pw = (rot % 2 ? t.d : t.w) * scale;
+  const pd = (rot % 2 ? t.w : t.d) * scale;
+  const hs = t.h * scale;
+  const mesh = new THREE.Mesh(getGeometry(t, pw, pd, hs, rot), makeMaterial(t, color));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  mesh.position.set(cx + pw / 2, bottomY + t.h / 2, cz + pd / 2);
+  mesh.position.set(cx + pw / 2, bottomY + hs / 2, cz + pd / 2);
   scene.add(mesh);
-  const p = { id: state.nextId++, type: typeId, t, cx, cz, pw, pd, y: bottomY, rot, mesh, color,
+  const p = { id: state.nextId++, type: typeId, t, cx, cz, pw, pd, hs, scale, y: bottomY, rot, mesh, color,
               falling: false, landed: false, fading: false, fade: 1, sup: 1,
               vel: new THREE.Vector3(), ang: new THREE.Vector3() };
   state.pieces.push(p);
@@ -423,28 +435,33 @@ function overlapXZ(a, b) {
 
 function supportsFor(p, pool) {
   const top = p.y;
-  return pool.filter(q => q !== p && Math.abs(q.y + q.t.h - top) < 0.06 && overlapXZ(p, q) > 0);
+  return pool.filter(q => q !== p && Math.abs(q.y + q.hs - top) < 0.06 && overlapXZ(p, q) > 0);
 }
 
 function supportFrac(p, pool) {
   if (p.y < 0.05) return 1;
   let best = 0;
   for (const q of pool) {
-    if (q === p || Math.abs(q.y + q.t.h - p.y) > 0.06) continue;
+    if (q === p || Math.abs(q.y + q.hs - p.y) > 0.06) continue;
     best = Math.max(best, overlapXZ(p, q));
   }
   return best / (p.pw * p.pd);
 }
 
-function placementValid(typeId, cx, cz, bottomY, rot) {
+function pieceCost(t, s) {
+  return Math.max(1, Math.round(t.cost * s * s * s));
+}
+
+function placementValid(typeId, cx, cz, bottomY, rot, scale = 1) {
   const t = PIECE_BY_ID[typeId];
-  const pw = rot % 2 ? t.d : t.w;
-  const pd = rot % 2 ? t.w : t.d;
+  const pw = (rot % 2 ? t.d : t.w) * scale;
+  const pd = (rot % 2 ? t.w : t.d) * scale;
+  const hs = t.h * scale;
   if (cx < -PLOT_HALF || cz < -PLOT_HALF || cx + pw > PLOT_HALF || cz + pd > PLOT_HALF) return { ok: false, why: 'Outside the plot' };
-  const probe = { cx, cz, pw, pd, y: bottomY, t };
+  const probe = { cx, cz, pw, pd, y: bottomY, hs };
   for (const q of state.pieces) {
     if (q.falling) continue;
-    if (overlapXZ(probe, q) > 0 && bottomY < q.y + q.t.h - 0.05 && q.y < bottomY + t.h - 0.05)
+    if (overlapXZ(probe, q) > 0 && bottomY < q.y + q.hs - 0.05 && q.y < bottomY + hs - 0.05)
       return { ok: false, why: 'Blocked by another piece' };
   }
   if (bottomY > 0.05) {
@@ -483,7 +500,7 @@ function computeStats() {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   const elevated = [];
   for (const p of alive) {
-    maxTop = Math.max(maxTop, p.y + p.t.h);
+    maxTop = Math.max(maxTop, p.y + p.hs);
     if (p.y < 0.05) {
       minX = Math.min(minX, p.cx); maxX = Math.max(maxX, p.cx + p.pw);
       minZ = Math.min(minZ, p.cz); maxZ = Math.max(maxZ, p.cz + p.pd);
@@ -514,8 +531,8 @@ function placeAction() {
   if (!g.userData.valid) { sfxError(); toast(g.userData.why || "Can't place here", 'bad'); return; }
   const t = PIECE_BY_ID[state.tool];
   if (state.mode === 'objective' && state.money < t.cost) { sfxError(); toast('Not enough budget', 'bad'); return; }
-  const p = addPiece(state.tool, g.userData.cx, g.userData.cz, g.userData.bottomY, state.rot, { color: state.color });
-  if (state.mode === 'objective') state.money -= t.cost;
+  const p = addPiece(state.tool, g.userData.cx, g.userData.cz, g.userData.bottomY, state.rot, { color: state.color, scale: state.size });
+  if (state.mode === 'objective') state.money -= pieceCost(t, state.size);
   state.undoStack.push(p.id);
   if (state.undoStack.length > 100) state.undoStack.shift();
   hoveredPiece = null;
@@ -526,7 +543,7 @@ function placeAction() {
 
 function demolishAction(piece) {
   if (!piece) return;
-  const refund = Math.round(PIECE_BY_ID[piece.type].cost * 0.5);
+  const refund = Math.round(pieceCost(PIECE_BY_ID[piece.type], piece.scale) * 0.5);
   if (state.mode === 'objective') state.money = Math.min(OBJECTIVE_BUDGET, state.money + refund);
   removePiece(piece);
   hoveredPiece = null;
@@ -574,19 +591,21 @@ function updateGhost() {
   } else if (pieceHits.length) {
     const hp = pieceHits[0].point;
     const p = state.pieces.find(q => q.mesh === pieceHits[0].object);
-    bottomY = p.y + p.t.h;
+    bottomY = p.y + p.hs;
     aim = hp;
   }
   if (!aim) { ghost.visible = false; return; }
   const t = PIECE_BY_ID[state.tool];
-  const pw = state.rot % 2 ? t.d : t.w;
-  const pd = state.rot % 2 ? t.w : t.d;
+  const sc = state.size;
+  const pw = (state.rot % 2 ? t.d : t.w) * sc;
+  const pd = (state.rot % 2 ? t.w : t.d) * sc;
+  const hs = t.h * sc;
   const cx = Math.round(aim.x - pw / 2);
   const cz = Math.round(aim.z - pd / 2);
-  const v = placementValid(state.tool, cx, cz, bottomY, state.rot);
-  ghost.geometry = getGeometry(t, pw, pd, state.rot);
+  const v = placementValid(state.tool, cx, cz, bottomY, state.rot, sc);
+  ghost.geometry = getGeometry(t, pw, pd, hs, state.rot);
   ghost.material = v.ok ? ghostOK : ghostBAD;
-  ghost.position.set(cx + pw / 2, bottomY + t.h / 2, cz + pd / 2);
+  ghost.position.set(cx + pw / 2, bottomY + hs / 2, cz + pd / 2);
   ghost.userData = { valid: v.ok, why: v.why, cx, cz, bottomY };
   ghost.visible = true;
 }
@@ -676,6 +695,8 @@ function bindInput() {
     else if (k === 'x' || k === 'd') toggleDemolish();
     else if (k === 'u' || (k === 'z' && e.ctrlKey)) { e.preventDefault(); undoAction(); }
     else if (k === 'h') document.getElementById('help').classList.toggle('hidden');
+    else if (k === '[') changeSize(-1);
+    else if (k === ']') changeSize(1);
     else if (k === 'escape') { if (state.demolish) toggleDemolish(); }
     else if (k === 'c') { cam.tTheta = 0.75; cam.tPhi = 1.02; cam.tRadius = 58; cam.target.set(0, 10, 0); }
   });
@@ -686,6 +707,8 @@ function bindInput() {
     renderer.setSize(innerWidth, innerHeight);
   });
 
+  document.getElementById('sizeDown').addEventListener('click', () => changeSize(-1));
+  document.getElementById('sizeUp').addEventListener('click', () => changeSize(1));
   document.getElementById('colorPick').addEventListener('input', e => { state.color = e.target.value; });
   document.getElementById('colorReset').addEventListener('click', () => {
     state.color = null;
@@ -703,6 +726,18 @@ function bindInput() {
   document.getElementById('keepBtn').addEventListener('click', () =>
     document.getElementById('win').style.display = 'none');
   document.getElementById('newBtn').addEventListener('click', () => newTower());
+}
+
+const SIZE_STEPS = [0.5, 1, 1.5, 2, 2.5, 3];
+
+function changeSize(dir) {
+  const i = SIZE_STEPS.indexOf(state.size);
+  const next = SIZE_STEPS[Math.max(0, Math.min(SIZE_STEPS.length - 1, (i < 0 ? 1 : i) + dir))];
+  if (next === state.size) return;
+  state.size = next;
+  document.getElementById('sizeVal').textContent = next + '×';
+  sfxTick();
+  updateHUD();
 }
 
 function selectTool(id) {
@@ -769,7 +804,8 @@ function refreshToolbar() {
     b.classList.toggle('active', tool ? (!state.demolish && state.tool === tool) : state.demolish);
     if (tool) {
       const t = PIECE_BY_ID[tool];
-      b.querySelector('.tcost').textContent = state.mode === 'objective' ? '$' + t.cost : 'free';
+      b.querySelector('.tcost').textContent = state.mode === 'objective'
+        ? '$' + pieceCost(t, state.size) : 'free';
     }
   });
 }
@@ -882,7 +918,7 @@ function save() {
     mode: state.mode,
     money: state.money === Infinity ? null : state.money,
     survived: state.windstormSurvived,
-    pieces: state.pieces.filter(p => !p.falling).map(p => ({ t: p.type, cx: p.cx, cz: p.cz, y: p.y, r: p.rot, c: p.color })),
+    pieces: state.pieces.filter(p => !p.falling).map(p => ({ t: p.type, cx: p.cx, cz: p.cz, y: p.y, r: p.rot, c: p.color, s: p.scale })),
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
 }
@@ -895,7 +931,7 @@ function loadSave() {
   state.money = state.mode === 'objective' ? (typeof data.money === 'number' ? data.money : OBJECTIVE_BUDGET) : Infinity;
   state.windstormSurvived = !!data.survived;
   for (const s of data.pieces) {
-    if (PIECE_BY_ID[s.t]) addPiece(s.t, s.cx, s.cz, s.y, s.r, { silent: true, color: s.c ?? null });
+    if (PIECE_BY_ID[s.t]) addPiece(s.t, s.cx, s.cz, s.y, s.r, { silent: true, color: s.c ?? null, scale: s.s ?? 1 });
   }
   revalidate();
 }
@@ -943,7 +979,7 @@ function updateFalling(dt) {
     p.mesh.rotation.x += p.ang.x * dt;
     p.mesh.rotation.y += p.ang.y * dt;
     p.mesh.rotation.z += p.ang.z * dt;
-    const restY = p.t.h / 2;
+    const restY = p.hs / 2;
     if (p.mesh.position.y <= restY && p.vel.y < 0) {
       if (!p.landed && Math.abs(p.vel.y) > 4) {
         p.landed = true;
