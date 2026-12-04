@@ -5,20 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Pio Construction — 3D Skyscraper Builder</title>
 <link rel="icon" type="image/png" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --panel: rgba(14,18,26,0.78);
-    --line: rgba(255,255,255,0.09);
+    --panel: rgba(255,255,255,0.94);
+    --line: rgba(0,0,0,0.14);
     --accent: #ffc857;
-    --good: #58d68d;
-    --warn: #f5a742;
-    --bad: #e8605a;
-    --text: #eef2f6;
-    --dim: #9aa7b5;
+    --accentText: #a97800;
+    --good: #2e9e5b;
+    --warn: #d98a1f;
+    --bad: #d24a44;
+    --text: #14181d;
+    --dim: #5a6472;
   }
   *{ box-sizing:border-box; margin:0; padding:0; }
-  html,body{ height:100%; overflow:hidden; background:#0b0e14; color:var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; }
+  html,body{ height:100%; overflow:hidden; background:#f4f6f8; color:var(--text);
+    font-family:'Comfortaa', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; }
   canvas{ display:block; touch-action:none; }
   .panel{ background:var(--panel); border:1px solid var(--line); border-radius:14px;
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow:0 8px 30px rgba(0,0,0,0.35); }
@@ -30,7 +34,7 @@
   .stat b{ font-variant-numeric: tabular-nums; }
   #stabilityWrap{ margin-top:8px; }
   #stabilityLabel{ font-size:11px; color:var(--dim); display:flex; justify-content:space-between; }
-  #stabilityBar{ height:8px; border-radius:6px; background:rgba(255,255,255,0.08); margin-top:4px; overflow:hidden; }
+  #stabilityBar{ height:8px; border-radius:6px; background:rgba(0,0,0,0.08); margin-top:4px; overflow:hidden; }
   #stabilityFill{ height:100%; width:100%; border-radius:6px; background:var(--good); transition: width .25s, background .25s; }
   #hud, #rightPanel, #toolbar, #hint{ transition:opacity .25s; }
   body.dragging #hud, body.dragging #rightPanel, body.dragging #toolbar, body.dragging #hint{
@@ -43,54 +47,54 @@
   #colorRow{ display:flex; align-items:center; gap:8px; margin-top:10px; font-size:12.5px; }
   #colorRow span{ color:var(--dim); }
   #colorPick{ width:34px; height:24px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; }
-  #colorReset, #sizeDown, #sizeUp{ width:26px; height:24px; border:1px solid var(--line); border-radius:6px; background:rgba(255,255,255,0.05);
+  #colorReset, #sizeDown, #sizeUp{ width:26px; height:24px; border:1px solid var(--line); border-radius:6px; background:rgba(0,0,0,0.045);
     color:var(--dim); cursor:pointer; font-size:13px; }
   #sizeVal{ min-width:32px; text-align:center; font-size:13px; }
   #projBtn{ margin-top:10px; width:100%; padding:7px; border:1px solid var(--line); border-radius:8px;
-    background:rgba(255,255,255,0.05); color:var(--text); cursor:pointer; font-size:12px; font-weight:600; }
+    background:rgba(0,0,0,0.045); color:var(--text); cursor:pointer; font-size:12px; font-weight:600; }
   #projBtn:hover{ background:rgba(255,200,87,0.15); }
   #projectsModal{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
-    background:rgba(5,8,12,0.7); }
+    background:rgba(248,249,251,0.85); }
   #projectsCard{ width:min(420px, 92vw); max-height:86vh; overflow-y:auto; padding:22px 24px; }
-  #projectsCard h2{ color:var(--accent); font-size:19px; margin-bottom:12px; }
+  #projectsCard h2{ color:var(--accentText); font-size:19px; margin-bottom:12px; }
   .saveRow{ display:flex; gap:8px; margin-bottom:12px; }
   .saveRow input{ flex:1; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
-    background:rgba(255,255,255,0.06); color:var(--text); font-size:13px; outline:none; }
+    background:rgba(0,0,0,0.05); color:var(--text); font-size:13px; outline:none; }
   .saveRow button{ padding:8px 16px; border:none; border-radius:8px; background:var(--accent); color:#1a1408;
     font-weight:700; cursor:pointer; font-size:13px; }
   .projRow{ display:flex; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid var(--line); }
   .projInfo{ flex:1; }
   .projInfo b{ display:block; font-size:13px; }
   .projInfo span{ font-size:11px; color:var(--dim); }
-  .projLoad, .projDel{ border:1px solid var(--line); border-radius:7px; background:rgba(255,255,255,0.06);
+  .projLoad, .projDel{ border:1px solid var(--line); border-radius:7px; background:rgba(0,0,0,0.05);
     color:var(--text); cursor:pointer; padding:5px 10px; font-size:12px; }
   .projLoad:hover{ border-color:var(--accent); }
   .projDel:hover{ border-color:var(--bad); color:var(--bad); }
   .projEmpty{ color:var(--dim); font-size:13px; padding:10px 4px; }
   #projClose{ margin-top:12px; width:100%; padding:10px; font-size:13px; font-weight:600; border:none; border-radius:10px;
-    background:rgba(255,255,255,0.1); color:var(--text); cursor:pointer; }
+    background:rgba(0,0,0,0.08); color:var(--text); cursor:pointer; }
   #colorReset:hover{ color:var(--text); }
 
   #rightPanel{ position:fixed; top:14px; right:14px; width:250px; padding:12px 14px; z-index:10; }
   .modeRow{ display:flex; gap:8px; margin-bottom:10px; }
   .modeBtn{ flex:1; padding:7px 0; font-size:12px; font-weight:600; border-radius:9px; border:1px solid var(--line);
-    background:rgba(255,255,255,0.05); color:var(--dim); cursor:pointer; }
+    background:rgba(0,0,0,0.045); color:var(--dim); cursor:pointer; }
   .modeBtn.active{ background:var(--accent); color:#1a1408; border-color:var(--accent); }
   #objectives{ font-size:12.5px; }
   #objectives .obj{ display:flex; align-items:center; gap:8px; padding:4px 0; color:var(--dim); }
   #objectives .obj.done{ color:var(--good); }
   #objectives .tick{ width:16px; text-align:center; }
-  .objbar{ height:5px; background:rgba(255,255,255,0.08); border-radius:4px; margin:3px 0 6px 24px; overflow:hidden; }
+  .objbar{ height:5px; background:rgba(0,0,0,0.08); border-radius:4px; margin:3px 0 6px 24px; overflow:hidden; }
   .objbarFill{ height:100%; background:var(--accent); width:0%; transition:width .3s; }
   #windBadge{ margin-top:8px; font-size:12px; padding:5px 10px; border-radius:8px; text-align:center;
-    background:rgba(255,255,255,0.05); color:var(--dim); }
+    background:rgba(0,0,0,0.045); color:var(--dim); }
   #scenarioPanel{ margin-top:10px; font-size:12px; }
-  #scenarioPanel .sTitle{ font-weight:700; color:var(--accent); margin-bottom:4px; }
+  #scenarioPanel .sTitle{ font-weight:700; color:var(--accentText); margin-bottom:4px; }
   #scenarioPanel .sGoal{ color:var(--text); margin-bottom:4px; }
   #scenarioPanel .sProg{ color:var(--dim); }
   #scenarioPanel .sHazard{ color:var(--dim); margin-top:6px; }
   .modeRow .modeBtn{ padding:7px 4px; font-size:11px; }
-  #windBadge.gust{ background:rgba(232,96,90,0.22); color:#ffb4b0; animation: pulse .5s infinite alternate; }
+  #windBadge.gust{ background:rgba(232,96,90,0.22); color:#b03028; animation: pulse .5s infinite alternate; }
   @keyframes pulse{ from{ opacity:0.75 } to{ opacity:1 } }
 
   #toolbar{ position:fixed; left:50%; bottom:14px; transform:translateX(-50%); z-index:10;
@@ -99,10 +103,10 @@
   #toolbar::before{ content:""; position:absolute; top:0; left:12px; right:12px; height:4px; border-radius:4px;
     background:repeating-linear-gradient(45deg, var(--accent) 0 10px, #1a1a1a 10px 20px); }
   .toolBtn{ position:relative; min-width:86px; padding:12px 10px 8px; border-radius:10px; border:1px solid var(--line);
-    background:rgba(255,255,255,0.05); color:var(--text); cursor:pointer; text-align:center; }
-  .toolBtn:hover{ background:rgba(255,255,255,0.11); }
+    background:rgba(0,0,0,0.045); color:var(--text); cursor:pointer; text-align:center; }
+  .toolBtn:hover{ background:rgba(0,0,0,0.08); }
   .toolBtn.active{ border-color:var(--accent); background:rgba(255,200,87,0.16); box-shadow:0 0 0 1px var(--accent) inset; }
-  .toolBtn .swatch{ width:34px; height:22px; margin:0 auto 6px; border-radius:5px; border:1px solid rgba(255,255,255,0.25); }
+  .toolBtn .swatch{ width:34px; height:22px; margin:0 auto 6px; border-radius:5px; border:1px solid rgba(0,0,0,0.25); }
   .toolBtn .tname{ font-size:11px; font-weight:600; }
   .toolBtn .tcost{ font-size:10.5px; color:var(--dim); margin-top:2px; }
   .toolBtn .key{ position:absolute; top:-8px; left:-6px; width:18px; height:18px; line-height:18px; font-size:10px;
@@ -113,50 +117,50 @@
     flex-direction:column; gap:8px; align-items:center; pointer-events:none; }
   .toast{ padding:9px 18px; border-radius:10px; font-size:13px; font-weight:600; background:var(--panel);
     border:1px solid var(--line); animation: toastIn .25s ease-out; }
-  .toast.bad{ border-color:rgba(232,96,90,0.6); color:#ffb4b0; }
-  .toast.good{ border-color:rgba(88,214,141,0.6); color:#a9edc6; }
-  .toast.gold{ border-color:var(--accent); color:var(--accent); }
+  .toast.bad{ border-color:rgba(232,96,90,0.6); color:#b03028; }
+  .toast.good{ border-color:rgba(88,214,141,0.6); color:#1e7a44; }
+  .toast.gold{ border-color:var(--accent); color:var(--accentText); }
   @keyframes toastIn{ from{ opacity:0; transform:translateY(-8px);} to{ opacity:1; transform:none; } }
 
   #help{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
-    background:rgba(5,8,12,0.6); }
+    background:rgba(248,249,251,0.82); }
   #helpCard{ width:min(560px, 92vw); max-height:92vh; overflow-y:auto; padding:26px 30px; }
   @media (max-height: 760px){ #coverLogo{ width:min(190px, 55vw); } }
   @media (max-height: 560px){ #coverLogo{ width:min(130px, 42vw); } }
-  #helpCard h2{ color:var(--accent); font-size:20px; margin-bottom:4px; }
+  #helpCard h2{ color:var(--accentText); font-size:20px; margin-bottom:4px; }
   #coverLogo{ display:block; width:min(300px, 72vw); margin:0 auto 4px;
     filter: drop-shadow(0 10px 24px rgba(0,0,0,0.45)); }
   #helpCard p.sub{ color:var(--dim); font-size:13px; margin-bottom:16px; }
   #helpCard table{ width:100%; border-collapse:collapse; font-size:13px; }
   #helpCard td{ padding:5px 4px; border-bottom:1px solid var(--line); }
-  #helpCard td:first-child{ color:var(--accent); font-weight:600; width:170px; white-space:nowrap; }
+  #helpCard td:first-child{ color:var(--accentText); font-weight:600; width:170px; white-space:nowrap; }
   #startBtn{ margin-top:18px; width:100%; padding:12px; font-size:15px; font-weight:700; border:none; border-radius:10px;
     background:var(--accent); color:#1a1408; cursor:pointer; }
   #startBtn:hover{ filter:brightness(1.08); }
 
-  #win{ position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:rgba(5,8,12,0.65); }
+  #win{ position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:rgba(248,249,251,0.82); }
   #winCard{ width:min(460px,92vw); padding:30px; text-align:center; }
-  #winCard h2{ font-size:26px; color:var(--accent); margin-bottom:6px; }
+  #winCard h2{ font-size:26px; color:var(--accentText); margin-bottom:6px; }
   #winCard p{ color:var(--dim); font-size:14px; margin-bottom:14px; }
   #winStats{ display:flex; justify-content:center; gap:22px; margin-bottom:20px; }
   #winStats div b{ display:block; font-size:20px; }
   #winStats div span{ font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:0.08em; }
   #scenarioPicker{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
-    background:rgba(5,8,12,0.7); }
+    background:rgba(248,249,251,0.85); }
   #scenarioCard{ width:min(600px, 94vw); max-height:88vh; overflow-y:auto; padding:24px 26px; }
-  #scenarioCard h2{ color:var(--accent); font-size:20px; margin-bottom:4px; }
+  #scenarioCard h2{ color:var(--accentText); font-size:20px; margin-bottom:4px; }
   #scenarioCard p.sub{ color:var(--dim); font-size:13px; margin-bottom:14px; }
   .scenarioCard{ border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px;
-    cursor:pointer; background:rgba(255,255,255,0.04); }
+    cursor:pointer; background:rgba(0,0,0,0.03); }
   .scenarioCard:hover{ border-color:var(--accent); background:rgba(255,200,87,0.08); }
   .scenarioCard h3{ font-size:15px; margin-bottom:6px; }
   .scenarioCard p{ font-size:12.5px; color:var(--dim); line-height:1.45; }
-  .scenarioCard .sGoal{ font-size:12px; color:var(--accent); margin-top:8px; font-weight:600; }
+  .scenarioCard .sGoal{ font-size:12px; color:var(--accentText); margin-top:8px; font-weight:600; }
   #scenCancel{ margin-top:6px; width:100%; padding:10px; font-size:13px; font-weight:600; border:none; border-radius:10px;
-    background:rgba(255,255,255,0.1); color:var(--text); cursor:pointer; }
+    background:rgba(0,0,0,0.08); color:var(--text); cursor:pointer; }
   #winBtns{ display:flex; gap:10px; }
   #winBtns button{ flex:1; padding:11px; font-size:14px; font-weight:700; border:none; border-radius:10px; cursor:pointer; }
-  #keepBtn{ background:rgba(255,255,255,0.1); color:var(--text); }
+  #keepBtn{ background:rgba(0,0,0,0.08); color:var(--text); }
   #newBtn{ background:var(--accent); color:#1a1408; }
 
   #hint{ position:fixed; bottom:14px; left:14px; padding:8px 12px; font-size:11.5px; color:var(--dim); z-index:10; }
@@ -404,8 +408,8 @@ animate();
 
 function init() {
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x87b7e0);
-  scene.fog = new THREE.Fog(0x87b7e0, 160, 420);
+  scene.background = new THREE.Color(0xf4f7fa);
+  scene.fog = new THREE.Fog(0xf4f7fa, 160, 420);
 
   camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 1000);
 
@@ -431,7 +435,7 @@ function init() {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(600, 600),
-    new THREE.MeshStandardMaterial({ color: 0x3d434c, roughness: 1 })
+    new THREE.MeshStandardMaterial({ color: 0xdadde2, roughness: 1 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -449,7 +453,7 @@ function init() {
 
   for (let i = 0; i < 7; i++) {
     const cloud = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const mat = new THREE.MeshLambertMaterial({ color: 0xe9edf2 });
     for (let j = 0; j < 4; j++) {
       const s = new THREE.Mesh(new THREE.SphereGeometry(6 + Math.random() * 6, 10, 8), mat);
       s.position.set((Math.random() - 0.5) * 22, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 12);
@@ -486,18 +490,18 @@ function setPlotSize(half) {
   if (edgeLines) { scene.remove(edgeLines); edgeLines.geometry.dispose(); edgeLines.material.dispose(); }
   plotMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(half * 2 + 4, half * 2 + 4),
-    new THREE.MeshStandardMaterial({ color: 0x333a44, roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 })
   );
   plotMesh.rotation.x = -Math.PI / 2;
   plotMesh.position.y = 0.02;
   plotMesh.receiveShadow = true;
   scene.add(plotMesh);
-  gridHelper = new THREE.GridHelper(half * 2, half * 2, 0x5a6472, 0x47505c);
+  gridHelper = new THREE.GridHelper(half * 2, half * 2, 0x111111, 0x3a3f45);
   gridHelper.position.y = 0.04;
   scene.add(gridHelper);
   edgeLines = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.PlaneGeometry(half * 2 + 4, half * 2 + 4)),
-    new THREE.LineBasicMaterial({ color: 0xffc857 })
+    new THREE.LineBasicMaterial({ color: 0x111111 })
   );
   edgeLines.rotation.x = -Math.PI / 2;
   edgeLines.position.y = 0.06;
@@ -1419,7 +1423,7 @@ function clearScenery() {
     scenery = null;
   }
   if (groundMesh) groundMesh.visible = true;
-  setSky(0x87b7e0, 0x87b7e0);
+  setSky(0xf4f7fa, 0xf4f7fa);
 }
 
 function makePalm(x, z) {
@@ -1448,7 +1452,7 @@ function applyScenery(key) {
   clearScenery();
   scenery = new THREE.Group();
   if (key === 'japan') {
-    setSky(0x9ec9e8, 0xa9cfe8);
+    setSky(0xcfe6f5, 0xd8eaf6);
     const ocean = new THREE.Mesh(new THREE.PlaneGeometry(400, 600), sMat(0x1d6fa5, { roughness: 0.25 }));
     ocean.rotation.x = -Math.PI / 2;
     ocean.position.set(-240, 0.08, 0);
@@ -1469,7 +1473,7 @@ function applyScenery(key) {
     }
     for (const [px, pz] of [[-32, -18], [-33, 12], [-31, -2]]) scenery.add(makePalm(px, pz));
   } else if (key === 'jeddah') {
-    setSky(0xf0d9a8, 0xe8cd96);
+    setSky(0xf6e6c4, 0xf0dcb4);
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), sMat(0xdfb878));
     sand.rotation.x = -Math.PI / 2;
     sand.position.y = 0.03;
@@ -1485,7 +1489,7 @@ function applyScenery(key) {
     for (const [px, pz] of [[36, 22], [42, -18], [-38, 26], [-43, -10], [20, 40], [-16, -41]])
       scenery.add(makePalm(px, pz));
   } else if (key === 'madeira') {
-    setSky(0x9fd4ef, 0xb4dcf0);
+    setSky(0xd4ecf9, 0xdff2fb);
     if (groundMesh) groundMesh.visible = false;
     const plateau = new THREE.Mesh(new THREE.BoxGeometry(340, 60, 340), sMat(0x4c8f3f));
     plateau.position.set(state.cliffX - 170, -30, 0);
@@ -1511,7 +1515,7 @@ function applyScenery(key) {
     for (const [tx, tz] of [[-40, -14], [-45, 10], [-38, 24], [-43, -28], [-36, -2]])
       scenery.add(makePalm(tx, tz));
   } else if (key === 'tight') {
-    setSky(0xaab6c4, 0xaab6c4);
+    setSky(0xdfe5ec, 0xdfe5ec);
     const palette = [0x6e7b8a, 0x8492a1, 0x9a8a74, 0x5f6b76, 0x77919e];
     let n = 0;
     for (let side = 0; side < 4; side++) {
